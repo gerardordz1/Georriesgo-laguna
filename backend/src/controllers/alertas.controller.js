@@ -4,6 +4,7 @@ import {
     TIPOS, SEVERIDADES, ESTATUS, ESTADOS, MUNICIPIOS_POR_ESTADO, estadoDeMunicipio
 } from '../config/catalogos.js';
 import { construirFiltro, paginacion } from '../utils/filtrosAlertas.js';
+import { moderacionActiva } from '../config/moderacion.js';
 
 const CAMPOS_PERMITIDOS = [
     'titulo', 'descripcion', 'tipo', 'severidad', 'municipio',
@@ -90,7 +91,7 @@ export async function crear(req, res, next) {
         const item = await Alerta.create({
             ...soloPermitidos(req.body),
             origen: esAdmin ? 'admin' : 'usuario',
-            aprobacion: esAdmin ? 'aprobada' : 'pendiente',
+            aprobacion: esAdmin || !moderacionActiva ? 'aprobada' : 'pendiente',
             creadaPor: req.usuario._id
         });
         res.status(201).json({ data: item });

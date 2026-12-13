@@ -54,6 +54,7 @@ cp .env.example .env
 | JWT_SECRET | — | Secreto de firma JWT (obligatorio, mínimo 32 caracteres, distinto del ejemplo). Genera uno con `openssl rand -hex 48`. Si falta o es débil el servidor no arranca |
 | JWT_EXPIRES_IN | 8h | Vigencia del token |
 | BCRYPT_ROUNDS | 10 | Rondas de bcrypt para las contraseñas |
+| MODERACION_ALERTAS | true | Interruptor de moderación. `false` (sin importar mayúsculas) publica directo las alertas de usuarios; cualquier otro valor deja la moderación activa. Se lee una sola vez al arrancar: reinicia la API tras cambiarla (`src/config/moderacion.js`) |
 
 ## Cómo correr
 
@@ -61,13 +62,13 @@ cp .env.example .env
 npm run dev      # desarrollo (recarga automática)
 npm start        # producción
 npm run seed     # inserta alertas de ejemplo (aprobadas, pendientes y rechazada); npm run seed -- --reset borra SOLO alertas antes
-npm run smoke    # prueba de humo contra la API en marcha (crea y elimina un admin temporal @smoke.test)
+npm run smoke    # prueba de humo contra la API en marcha (crea y elimina un admin temporal @smoke.test); pásale la misma MODERACION_ALERTAS que a la API
 npm run crear-admin   # crea (o promueve) un admin de forma interactiva
 ```
 
 ## Roles y moderación
 
-- `usuario` (por defecto al registrarse): puede crear alertas, que quedan `pendiente` (origen `usuario`) y solo ve él (`/mias`) y los admins.
+- `usuario` (por defecto al registrarse): puede crear alertas (origen `usuario`) y solo ve él (`/mias`) y los admins. Con `MODERACION_ALERTAS=true` (default) quedan `pendiente`; con `false` se publican directo (`aprobada`).
 - `admin`: sus alertas se publican directo (`aprobada`, origen `admin`); es el único que puede aprobar, rechazar, resolver, editar y eliminar.
 - El público (sin token) solo ve alertas `aprobada`. Una alerta no aprobada responde 404 a quien no sea su creador o un admin.
 - El servidor decide `origen`, `aprobacion`, `creadaPor`, `revisadaPor` y `motivoRechazo`; si vienen en el body se ignoran.
@@ -96,7 +97,7 @@ Pide nombre, email y contraseña (esta última sin mostrarse; mínimo 8 caracter
 | GET | /api/alertas/mias | token | Alertas propias de cualquier aprobación (admite `?aprobacion=`) |
 | GET | /api/alertas/pendientes | admin | Pendientes, más antiguas primero, con `creadaPor` (nombre y email) |
 | GET | /api/alertas/:id | opcional | Detalle (404 si no existe, id inválido o no aprobada y ajena) |
-| POST | /api/alertas | token | Crea (201 `{ data }`); usuario → pendiente, admin → aprobada |
+| POST | /api/alertas | token | Crea (201 `{ data }`); usuario → pendiente (aprobada si `MODERACION_ALERTAS=false`), admin → aprobada |
 | PUT | /api/alertas/:id | admin | Actualiza (se envían todos los campos obligatorios) |
 | DELETE | /api/alertas/:id | admin | Elimina → `{ ok: true, mensaje: 'Alerta eliminada' }` |
 | PATCH | /api/alertas/:id/aprobar | admin | Pendiente → aprobada (409 si ya fue revisada) |
@@ -145,7 +146,7 @@ curl "http://127.0.0.1:3000/api/alertas?estado=Durango&severidad=alta&estatus=ac
 curl "http://127.0.0.1:3000/api/alertas?desde=2026-01-01&hasta=2026-12-31&q=calor"
 curl http://127.0.0.1:3000/api/alertas/<id>
 
-curl -X POST http://127.0.0.1:3000/api/alertas -H "Content-Type: application/json" -d '{
+curl -X POST http://127.0.0.1:3000/api/alertas -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{
   "titulo": "Granizo en Torreón",
   "descripcion": "Caída de granizo en el norte de la ciudad",
   "tipo": "granizo",
@@ -156,12 +157,12 @@ curl -X POST http://127.0.0.1:3000/api/alertas -H "Content-Type: application/jso
   "fechaInicio": "2026-06-01T18:00:00Z"
 }'
 
-curl -X PUT http://127.0.0.1:3000/api/alertas/<id> -H "Content-Type: application/json" -d '{
+curl -X PUT http://127.0.0.1:3000/api/alertas/<id> -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{
   "titulo": "Granizo en Torreón", "tipo": "granizo", "severidad": "alta", "municipio": "Torreón",
   "ubicacion": { "type": "Point", "coordinates": [-103.41, 25.54] }, "estatus": "resuelta"
 }'
 
-curl -X DELETE http://127.0.0.1:3000/api/alertas/<id>
+curl -X DELETE http://127.0.0.1:3000/api/alertas/<id> -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
 ### Campos de una alerta

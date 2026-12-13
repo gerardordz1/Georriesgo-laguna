@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import Usuario from '../src/models/Usuario.js';
 import Alerta from '../src/models/Alerta.js';
+import { moderacionActiva } from '../src/config/moderacion.js';
 
 const BASE = `http://127.0.0.1:${process.env.PORT || 3000}`;
 let fallos = 0;
@@ -88,51 +89,60 @@ async function fase2() {
     r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: sin token' });
     check('POST alerta sin token 401', r.status === 401, String(r.status));
 
+    const creadaPor = rReg.json?.data?.usuario?.id;
+    // Con moderación activa idU queda pendiente; apagada, se publica directo.
+    // Las pruebas de revisión usan alertas pendientes creadas con Mongoose para funcionar en ambos modos.
+    const crearPendiente = async (titulo) =>
+        (await Alerta.create({ ...valida, titulo, origen: 'usuario', aprobacion: 'pendiente', creadaPor }))._id.toString();
+
     r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: de usuario', origen: 'admin', aprobacion: 'aprobada', creadaPor: '64b7f0f0f0f0f0f0f0f0f0f0', motivoRechazo: 'x' }, undefined, tokenUsuario);
     const idU = r.json?.data?._id;
-    check('POST como usuario queda pendiente (campos del servidor)',
-        r.status === 201 && r.json.data.aprobacion === 'pendiente' && r.json.data.origen === 'usuario' &&
-        r.json.data.creadaPor === rReg.json?.data?.usuario?.id && !r.json.data.motivoRechazo, JSON.stringify(r.json));
+    const esperada = moderacionActiva ? 'pendiente' : 'aprobada';
+    check(`POST como usuario queda ${esperada} (MODERACION_ALERTAS ${moderacionActiva ? 'activa' : 'apagada'})`,
+        r.status === 201 && r.json.data.aprobacion === esperada && r.json.data.origen === 'usuario' &&
+        r.json.data.creadaPor === creadaPor && !r.json.data.motivoRechazo, JSON.stringify(r.json));
+
+    const idPend = await crearPendiente('Smoke test: pendiente a revisar');
 
     r = await req('GET', '/api/alertas?q=Smoke%20test&aprobacion=pendiente');
-    check('pendiente NO aparece en lista pública (ignora ?aprobacion)',
-        r.status === 200 && !r.json.data.some((a) => a._id === idU) && r.json.data.every((a) => a.aprobacion === 'aprobada'), JSON.stringify(r.json)?.slice(0, 200));
+    const publica = r.json?.data?.some((a) => a._id === idU);
+    check(`alerta de usuario ${moderacionActiva ? 'NO' : 'SÍ'} aparece en lista pública (ignora ?aprobacion)`,
+        r.status === 200 && publica === !moderacionActiva && r.json.data.every((a) => a.aprobacion === 'aprobada'), JSON.stringify(r.json)?.slice(0, 200));
 
     r = await req('GET', '/api/alertas/mias', undefined, undefined, tokenUsuario);
-    check('pendiente SÍ aparece en /mias', r.status === 200 && r.json.data.some((a) => a._id === idU), JSON.stringify(r.json)?.slice(0, 200));
+    check('alerta propia SÍ aparece en /mias', r.status === 200 && r.json.data.some((a) => a._id === idU), JSON.stringify(r.json)?.slice(0, 200));
     r = await req('GET', '/api/alertas/mias');
     check('/mias sin token 401', r.status === 401, String(r.status));
 
-    r = await req('GET', `/api/alertas/${idU}`);
+    r = await req('GET', `/api/alertas/${idPend}`);
     check('GET /:id de pendiente ajena (visitante) 404', r.status === 404, String(r.status));
-    r = await req('GET', `/api/alertas/${idU}`, undefined, undefined, tokenAdmin);
+    r = await req('GET', `/api/alertas/${idPend}`, undefined, undefined, tokenAdmin);
     check('GET /:id de pendiente: admin 200', r.status === 200, String(r.status));
-    r = await req('GET', `/api/alertas/${idU}`, undefined, undefined, tokenUsuario);
+    r = await req('GET', `/api/alertas/${idPend}`, undefined, undefined, tokenUsuario);
     check('GET /:id de pendiente: creador 200', r.status === 200, String(r.status));
 
     r = await req('GET', '/api/alertas/pendientes', undefined, undefined, tokenUsuario);
     check('usuario 403 en /pendientes', r.status === 403 && r.json?.error === 'No tienes permiso para esta acción', String(r.status));
-    r = await req('PATCH', `/api/alertas/${idU}/aprobar`, undefined, undefined, tokenUsuario);
+    r = await req('PATCH', `/api/alertas/${idPend}/aprobar`, undefined, undefined, tokenUsuario);
     check('usuario 403 en aprobar', r.status === 403, String(r.status));
-    r = await req('PUT', `/api/alertas/${idU}`, valida, undefined, tokenUsuario);
+    r = await req('PUT', `/api/alertas/${idPend}`, valida, undefined, tokenUsuario);
     check('usuario 403 en PUT', r.status === 403, String(r.status));
-    r = await req('DELETE', `/api/alertas/${idU}`, undefined, undefined, tokenUsuario);
+    r = await req('DELETE', `/api/alertas/${idPend}`, undefined, undefined, tokenUsuario);
     check('usuario 403 en DELETE', r.status === 403, String(r.status));
 
     r = await req('GET', '/api/alertas/pendientes', undefined, undefined, tokenAdmin);
-    const enPend = r.json?.data?.find((a) => a._id === idU);
+    const enPend = r.json?.data?.find((a) => a._id === idPend);
     check('admin ve la alerta en /pendientes (creadaPor poblado)',
         r.status === 200 && enPend?.creadaPor?.email === emailUsuario && enPend.creadaPor.passwordHash === undefined, JSON.stringify(r.json)?.slice(0, 200));
 
-    r = await req('PATCH', `/api/alertas/${idU}/aprobar`, undefined, undefined, tokenAdmin);
+    r = await req('PATCH', `/api/alertas/${idPend}/aprobar`, undefined, undefined, tokenAdmin);
     check('admin aprueba', r.status === 200 && r.json.data.aprobacion === 'aprobada' && !!r.json.data.revisadaPor && !!r.json.data.fechaRevision, JSON.stringify(r.json));
     r = await req('GET', '/api/alertas?q=Smoke%20test');
-    check('aprobada aparece en lista pública', r.json?.data?.some((a) => a._id === idU), JSON.stringify(r.json)?.slice(0, 200));
-    r = await req('PATCH', `/api/alertas/${idU}/aprobar`, undefined, undefined, tokenAdmin);
+    check('aprobada aparece en lista pública', r.json?.data?.some((a) => a._id === idPend), JSON.stringify(r.json)?.slice(0, 200));
+    r = await req('PATCH', `/api/alertas/${idPend}/aprobar`, undefined, undefined, tokenAdmin);
     check('aprobar de nuevo 409', r.status === 409, String(r.status));
 
-    r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: a rechazar' }, undefined, tokenUsuario);
-    const idR = r.json?.data?._id;
+    const idR = await crearPendiente('Smoke test: a rechazar');
     r = await req('PATCH', `/api/alertas/${idR}/rechazar`, {}, undefined, tokenAdmin);
     check('rechazar sin motivo 400', r.status === 400, String(r.status));
     r = await req('PATCH', `/api/alertas/${idR}/rechazar`, { motivo: 'Reporte duplicado' }, undefined, tokenAdmin);
@@ -140,7 +150,7 @@ async function fase2() {
     r = await req('GET', `/api/alertas/${idR}`);
     check('rechazada no es pública (404)', r.status === 404, String(r.status));
 
-    r = await req('PATCH', `/api/alertas/${idU}/resolver`, undefined, undefined, tokenAdmin);
+    r = await req('PATCH', `/api/alertas/${idPend}/resolver`, undefined, undefined, tokenAdmin);
     check('admin resuelve', r.status === 200 && r.json.data.estatus === 'resuelta' && !!r.json.data.fechaFin, JSON.stringify(r.json));
 
     r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: de admin' }, undefined, tokenAdmin);
