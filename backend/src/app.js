@@ -1,30 +1,39 @@
 import express from 'express';
-import negociosRoutes from './routes/negocios.routes.js';
-import { logger } from './middleware/logger.js';
-import { notFound} from './middleware/notFound.js';
-import { errorHandler } from './middleware/errorHandler.js';
-import { validarNegocio } from './middleware/validarNegocio.js';
 import cors from 'cors';
-
+import mongoose from 'mongoose';
+import alertasRoutes from './routes/alertas.routes.js';
+import { logger } from './middleware/logger.js';
+import { notFound } from './middleware/notFound.js';
+import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
-app.use(express.json());
-app.use(logger);
-app.use(cors({origin: 'http://localhost:5173'}));
+const origenes = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
 
+app.use(express.json({ limit: '100kb' }));
+app.use(logger);
+app.use(cors({ origin: origenes }));
 
 app.get('/api/health', (_req, res) => {
-  res.status(200).json({ ok: true, servicio: 'directorio-laguna' });
+    res.status(200).json({
+        ok: true,
+        servicio: 'georriesgo-laguna',
+        mongo: mongoose.connection.readyState === 1 ? 'conectado' : 'desconectado',
+        uptime: process.uptime(),
+        timestamp: new Date().toISOString()
+    });
 });
 
-app.get('/api/error-demo', (_req, _res, next) => {
-  const error = new Error('Falla controlada de demostración');
-  error.status = 500;
-  next(error);
-});
+if (process.env.NODE_ENV !== 'production') {
+    app.get('/api/error-demo', (_req, _res, next) => {
+        next(new Error('Falla controlada de demostración'));
+    });
+}
 
-app.use('/api/negocios', negociosRoutes);
+app.use('/api/alertas', alertasRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
