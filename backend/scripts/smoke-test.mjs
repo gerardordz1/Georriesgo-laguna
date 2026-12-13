@@ -1,12 +1,20 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import Usuario from '../src/models/Usuario.js';
+import Alerta from '../src/models/Alerta.js';
 
 const BASE = `http://127.0.0.1:${process.env.PORT || 3000}`;
 let fallos = 0;
 
-async function req(metodo, ruta, cuerpo, raw) {
+async function req(metodo, ruta, cuerpo, raw, token) {
+    const headers = {};
+    if (cuerpo !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
     const r = await fetch(BASE + ruta, {
         method: metodo,
-        headers: cuerpo !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        headers,
         body: cuerpo === undefined ? undefined : raw ? cuerpo : JSON.stringify(cuerpo)
     });
     return { status: r.status, json: await r.json().catch(() => null) };
@@ -26,22 +34,152 @@ const valida = {
     ubicacion: { type: 'Point', coordinates: [-103.4, 25.54] }
 };
 
+// --- Datos temporales: se eliminan siempre en `limpiar` ---
+const sufijo = crypto.randomBytes(6).toString('hex');
+const emailAdmin = `admin-${sufijo}@smoke.test`;
+const passAdmin = `Aa1-${crypto.randomBytes(12).toString('hex')}`;
+const emailUsuario = `usuario-${sufijo}@smoke.test`;
+const passUsuario = `Bb2-${crypto.randomBytes(12).toString('hex')}`;
+let tokenAdmin;
+
+async function limpiar() {
+    const usuarios = await Usuario.find({ email: /@smoke\.test$/ }).select('_id');
+    const ids = usuarios.map((u) => u._id);
+    await Alerta.deleteMany({ $or: [{ creadaPor: { $in: ids } }, { titulo: /^Smoke test/ }] });
+    await Usuario.deleteMany({ _id: { $in: ids } });
+}
+
+async function fase2() {
+    console.log('\n--- Fase 2: autenticación y moderación ---');
+    const sinHash = (...respuestas) => respuestas.every((x) => !JSON.stringify(x).includes('passwordHash'));
+    let r;
+
+    r = await req('POST', '/api/auth/registro', { nombre: 'Usuario Smoke', email: emailUsuario, password: passUsuario, rol: 'admin' });
+    const tokenReg = r.json?.token;
+    check('registro 201 con rol usuario (ignora rol del body)',
+        r.status === 201 && r.json?.data?.usuario?.rol === 'usuario' && !!tokenReg, JSON.stringify(r.json));
+    const rReg = r;
+
+    r = await req('POST', '/api/auth/registro', { nombre: 'Otro', email: emailUsuario.toUpperCase(), password: passUsuario });
+    check('registro duplicado 409', r.status === 409, String(r.status));
+
+    r = await req('POST', '/api/auth/registro', { nombre: 'Débil', email: `debil-${sufijo}@smoke.test`, password: 'abcdefgh' });
+    check('contraseña débil 400', r.status === 400 && r.json?.detalles?.[0]?.campo === 'password', JSON.stringify(r.json));
+
+    r = await req('POST', '/api/auth/login', { email: emailUsuario, password: passUsuario });
+    const tokenUsuario = r.json?.token;
+    check('login correcto con token', r.status === 200 && !!tokenUsuario && r.json?.data?.usuario?.email === emailUsuario, JSON.stringify(r.json));
+    const rLogin = r;
+
+    r = await req('POST', '/api/auth/login', { email: emailUsuario, password: 'incorrecta1' });
+    const malPass = r;
+    r = await req('POST', '/api/auth/login', { email: `noexiste-${sufijo}@smoke.test`, password: 'incorrecta1' });
+    check('login incorrecto 401 con mensaje genérico (email existente o no)',
+        malPass.status === 401 && r.status === 401 &&
+        malPass.json?.error === 'Credenciales inválidas' && r.json?.error === 'Credenciales inválidas',
+        `${malPass.status}/${r.status}`);
+
+    r = await req('GET', '/api/auth/me');
+    check('/me sin token 401', r.status === 401, String(r.status));
+    r = await req('GET', '/api/auth/me', undefined, undefined, tokenUsuario);
+    check('/me con token 200', r.status === 200 && r.json?.data?.usuario?.email === emailUsuario, JSON.stringify(r.json));
+    check('ninguna respuesta incluye passwordHash', sinHash(rReg.json, rLogin.json, r.json));
+
+    r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: sin token' });
+    check('POST alerta sin token 401', r.status === 401, String(r.status));
+
+    r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: de usuario', origen: 'admin', aprobacion: 'aprobada', creadaPor: '64b7f0f0f0f0f0f0f0f0f0f0', motivoRechazo: 'x' }, undefined, tokenUsuario);
+    const idU = r.json?.data?._id;
+    check('POST como usuario queda pendiente (campos del servidor)',
+        r.status === 201 && r.json.data.aprobacion === 'pendiente' && r.json.data.origen === 'usuario' &&
+        r.json.data.creadaPor === rReg.json?.data?.usuario?.id && !r.json.data.motivoRechazo, JSON.stringify(r.json));
+
+    r = await req('GET', '/api/alertas?q=Smoke%20test&aprobacion=pendiente');
+    check('pendiente NO aparece en lista pública (ignora ?aprobacion)',
+        r.status === 200 && !r.json.data.some((a) => a._id === idU) && r.json.data.every((a) => a.aprobacion === 'aprobada'), JSON.stringify(r.json)?.slice(0, 200));
+
+    r = await req('GET', '/api/alertas/mias', undefined, undefined, tokenUsuario);
+    check('pendiente SÍ aparece en /mias', r.status === 200 && r.json.data.some((a) => a._id === idU), JSON.stringify(r.json)?.slice(0, 200));
+    r = await req('GET', '/api/alertas/mias');
+    check('/mias sin token 401', r.status === 401, String(r.status));
+
+    r = await req('GET', `/api/alertas/${idU}`);
+    check('GET /:id de pendiente ajena (visitante) 404', r.status === 404, String(r.status));
+    r = await req('GET', `/api/alertas/${idU}`, undefined, undefined, tokenAdmin);
+    check('GET /:id de pendiente: admin 200', r.status === 200, String(r.status));
+    r = await req('GET', `/api/alertas/${idU}`, undefined, undefined, tokenUsuario);
+    check('GET /:id de pendiente: creador 200', r.status === 200, String(r.status));
+
+    r = await req('GET', '/api/alertas/pendientes', undefined, undefined, tokenUsuario);
+    check('usuario 403 en /pendientes', r.status === 403 && r.json?.error === 'No tienes permiso para esta acción', String(r.status));
+    r = await req('PATCH', `/api/alertas/${idU}/aprobar`, undefined, undefined, tokenUsuario);
+    check('usuario 403 en aprobar', r.status === 403, String(r.status));
+    r = await req('PUT', `/api/alertas/${idU}`, valida, undefined, tokenUsuario);
+    check('usuario 403 en PUT', r.status === 403, String(r.status));
+    r = await req('DELETE', `/api/alertas/${idU}`, undefined, undefined, tokenUsuario);
+    check('usuario 403 en DELETE', r.status === 403, String(r.status));
+
+    r = await req('GET', '/api/alertas/pendientes', undefined, undefined, tokenAdmin);
+    const enPend = r.json?.data?.find((a) => a._id === idU);
+    check('admin ve la alerta en /pendientes (creadaPor poblado)',
+        r.status === 200 && enPend?.creadaPor?.email === emailUsuario && enPend.creadaPor.passwordHash === undefined, JSON.stringify(r.json)?.slice(0, 200));
+
+    r = await req('PATCH', `/api/alertas/${idU}/aprobar`, undefined, undefined, tokenAdmin);
+    check('admin aprueba', r.status === 200 && r.json.data.aprobacion === 'aprobada' && !!r.json.data.revisadaPor && !!r.json.data.fechaRevision, JSON.stringify(r.json));
+    r = await req('GET', '/api/alertas?q=Smoke%20test');
+    check('aprobada aparece en lista pública', r.json?.data?.some((a) => a._id === idU), JSON.stringify(r.json)?.slice(0, 200));
+    r = await req('PATCH', `/api/alertas/${idU}/aprobar`, undefined, undefined, tokenAdmin);
+    check('aprobar de nuevo 409', r.status === 409, String(r.status));
+
+    r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: a rechazar' }, undefined, tokenUsuario);
+    const idR = r.json?.data?._id;
+    r = await req('PATCH', `/api/alertas/${idR}/rechazar`, {}, undefined, tokenAdmin);
+    check('rechazar sin motivo 400', r.status === 400, String(r.status));
+    r = await req('PATCH', `/api/alertas/${idR}/rechazar`, { motivo: 'Reporte duplicado' }, undefined, tokenAdmin);
+    check('rechazar con motivo 200', r.status === 200 && r.json.data.aprobacion === 'rechazada' && r.json.data.motivoRechazo === 'Reporte duplicado', JSON.stringify(r.json));
+    r = await req('GET', `/api/alertas/${idR}`);
+    check('rechazada no es pública (404)', r.status === 404, String(r.status));
+
+    r = await req('PATCH', `/api/alertas/${idU}/resolver`, undefined, undefined, tokenAdmin);
+    check('admin resuelve', r.status === 200 && r.json.data.estatus === 'resuelta' && !!r.json.data.fechaFin, JSON.stringify(r.json));
+
+    r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: de admin' }, undefined, tokenAdmin);
+    check('POST como admin queda aprobada con origen admin',
+        r.status === 201 && r.json.data.aprobacion === 'aprobada' && r.json.data.origen === 'admin', JSON.stringify(r.json));
+
+    r = await req('GET', '/api/auth/me', undefined, undefined, 'token.basura.xyz');
+    check('token basura 401', r.status === 401, String(r.status));
+    r = await req('GET', `/api/alertas/${idU}`, undefined, undefined, 'token.basura.xyz');
+    check('token basura en ruta opcional 401', r.status === 401, String(r.status));
+}
+
+await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
+await Usuario.create({
+    nombre: 'Admin Smoke',
+    email: emailAdmin,
+    passwordHash: await bcrypt.hash(passAdmin, 4),
+    rol: 'admin'
+});
+
 try {
+    tokenAdmin = (await req('POST', '/api/auth/login', { email: emailAdmin, password: passAdmin })).json?.token;
+    check('login admin temporal', !!tokenAdmin);
+
     let r = await req('GET', '/api/health');
     check('health', r.status === 200 && r.json?.ok === true && r.json?.mongo === 'conectado', JSON.stringify(r.json));
 
     r = await req('GET', '/api/alertas/catalogos');
     check('catalogos', r.status === 200 && r.json?.data?.tipos?.includes('tolvanera') && r.json?.data?.municipios?.Durango, JSON.stringify(r.json));
 
-    r = await req('POST', '/api/alertas', { ...valida, estado: 'Durango', origen: 'usuario' });
+    r = await req('POST', '/api/alertas', { ...valida, estado: 'Durango', origen: 'usuario' }, undefined, tokenAdmin);
     const id = r.json?.data?._id;
     check('POST válido 201 (estado calculado, origen ignorado)',
         r.status === 201 && r.json.data.estado === 'Coahuila' && r.json.data.origen === 'admin', JSON.stringify(r.json));
 
-    r = await req('POST', '/api/alertas', { titulo: 'x', tipo: 'nada' });
+    r = await req('POST', '/api/alertas', { titulo: 'x', tipo: 'nada' }, undefined, tokenAdmin);
     check('POST inválido 400', r.status === 400 && Array.isArray(r.json?.detalles) && r.json.detalles.length > 0, JSON.stringify(r.json));
 
-    r = await req('POST', '/api/alertas', { ...valida, ubicacion: { type: 'Point', coordinates: [0, 0] } });
+    r = await req('POST', '/api/alertas', { ...valida, ubicacion: { type: 'Point', coordinates: [0, 0] } }, undefined, tokenAdmin);
     check('POST fuera de BBOX 400', r.status === 400, String(r.status));
 
     r = await req('GET', '/api/alertas');
@@ -65,10 +203,10 @@ try {
     r = await req('GET', '/api/alertas/no-es-un-id');
     check('id inválido 404', r.status === 404, String(r.status));
 
-    r = await req('PUT', `/api/alertas/${id}`, { ...valida, severidad: 'alta', municipio: 'Lerdo', estatus: 'resuelta' });
+    r = await req('PUT', `/api/alertas/${id}`, { ...valida, severidad: 'alta', municipio: 'Lerdo', estatus: 'resuelta' }, undefined, tokenAdmin);
     check('PUT', r.status === 200 && r.json.data.severidad === 'alta' && r.json.data.estado === 'Durango', JSON.stringify(r.json));
 
-    r = await req('DELETE', `/api/alertas/${id}`);
+    r = await req('DELETE', `/api/alertas/${id}`, undefined, undefined, tokenAdmin);
     check('DELETE', r.status === 200 && r.json?.ok === true && r.json.mensaje === 'Alerta eliminada', JSON.stringify(r.json));
     r = await req('GET', `/api/alertas/${id}`);
     check('GET tras DELETE 404', r.status === 404, String(r.status));
@@ -76,11 +214,19 @@ try {
     r = await req('GET', '/api/no-existe');
     check('ruta inexistente 404', r.status === 404, String(r.status));
 
-    r = await req('POST', '/api/alertas', '{"titulo": ', true);
+    r = await req('POST', '/api/alertas', '{"titulo": ', true, tokenAdmin);
     check('JSON malformado 400', r.status === 400, String(r.status));
+
+    await fase2();
 } catch (err) {
     console.error('❌ Error de conexión con la API:', err.message);
     fallos++;
+} finally {
+    await limpiar().catch((e) => {
+        console.error('❌ No se pudo limpiar los datos de prueba:', e.message);
+        fallos++;
+    });
+    await mongoose.disconnect();
 }
 
 console.log(fallos ? `\n${fallos} verificación(es) fallaron` : '\nSmoke test OK');

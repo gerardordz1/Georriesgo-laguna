@@ -51,27 +51,85 @@ cp .env.example .env
 | MONGODB_URI | mongodb://127.0.0.1:27017/georriesgo_laguna | Conexión a MongoDB (obligatoria) |
 | CORS_ORIGIN | http://localhost:5173 | Orígenes permitidos, separados por coma |
 | NODE_ENV | development | En `production` se desactiva `/api/error-demo` |
+| JWT_SECRET | — | Secreto de firma JWT (obligatorio, mínimo 32 caracteres, distinto del ejemplo). Genera uno con `openssl rand -hex 48`. Si falta o es débil el servidor no arranca |
+| JWT_EXPIRES_IN | 8h | Vigencia del token |
+| BCRYPT_ROUNDS | 10 | Rondas de bcrypt para las contraseñas |
 
 ## Cómo correr
 
 ```bash
 npm run dev      # desarrollo (recarga automática)
 npm start        # producción
-npm run seed     # inserta 12 alertas de ejemplo (usa -- --reset para borrar antes: npm run seed -- --reset)
-npm run smoke    # prueba de humo contra la API en marcha
+npm run seed     # inserta alertas de ejemplo (aprobadas, pendientes y rechazada); npm run seed -- --reset borra SOLO alertas antes
+npm run smoke    # prueba de humo contra la API en marcha (crea y elimina un admin temporal @smoke.test)
+npm run crear-admin   # crea (o promueve) un admin de forma interactiva
 ```
+
+## Roles y moderación
+
+- `usuario` (por defecto al registrarse): puede crear alertas, que quedan `pendiente` (origen `usuario`) y solo ve él (`/mias`) y los admins.
+- `admin`: sus alertas se publican directo (`aprobada`, origen `admin`); es el único que puede aprobar, rechazar, resolver, editar y eliminar.
+- El público (sin token) solo ve alertas `aprobada`. Una alerta no aprobada responde 404 a quien no sea su creador o un admin.
+- El servidor decide `origen`, `aprobacion`, `creadaPor`, `revisadaPor` y `motivoRechazo`; si vienen en el body se ignoran.
+- El rol se lee de la BD en cada petición, así que cambios de rol o usuarios borrados aplican de inmediato.
+
+### Crear el primer admin
+
+El registro público nunca crea admins. Desde `backend/`:
+
+```bash
+npm run crear-admin
+```
+
+Pide nombre, email y contraseña (esta última sin mostrarse; mínimo 8 caracteres con letra y número). Si el email ya existe, pregunta si promoverlo a admin.
 
 ## Endpoints
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | /api/health | Estado del servicio y de Mongo |
-| GET | /api/alertas/catalogos | Tipos, severidades, estatus y municipios por estado |
-| GET | /api/alertas | Lista con filtros y paginación → `{ data, total, page, limit }` |
-| GET | /api/alertas/:id | Detalle (404 si no existe o id inválido) |
-| POST | /api/alertas | Crea (201 `{ data }`) |
-| PUT | /api/alertas/:id | Actualiza (se envían todos los campos obligatorios) |
-| DELETE | /api/alertas/:id | Elimina → `{ ok: true, mensaje: 'Alerta eliminada' }` |
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | /api/health | público | Estado del servicio y de Mongo |
+| POST | /api/auth/registro | público | `{ nombre, email, password }` → 201 `{ data: { usuario }, token }` (409 si el email existe) |
+| POST | /api/auth/login | público | `{ email, password }` → `{ data: { usuario }, token }` (401 "Credenciales inválidas") |
+| GET | /api/auth/me | token | Usuario actual |
+| GET | /api/alertas/catalogos | público | Tipos, severidades, estatus y municipios por estado |
+| GET | /api/alertas | público | Solo alertas aprobadas, con filtros y paginación → `{ data, total, page, limit }` |
+| GET | /api/alertas/mias | token | Alertas propias de cualquier aprobación (admite `?aprobacion=`) |
+| GET | /api/alertas/pendientes | admin | Pendientes, más antiguas primero, con `creadaPor` (nombre y email) |
+| GET | /api/alertas/:id | opcional | Detalle (404 si no existe, id inválido o no aprobada y ajena) |
+| POST | /api/alertas | token | Crea (201 `{ data }`); usuario → pendiente, admin → aprobada |
+| PUT | /api/alertas/:id | admin | Actualiza (se envían todos los campos obligatorios) |
+| DELETE | /api/alertas/:id | admin | Elimina → `{ ok: true, mensaje: 'Alerta eliminada' }` |
+| PATCH | /api/alertas/:id/aprobar | admin | Pendiente → aprobada (409 si ya fue revisada) |
+| PATCH | /api/alertas/:id/rechazar | admin | `{ motivo }` (3-300 caracteres) → rechazada (409 si ya fue revisada) |
+| PATCH | /api/alertas/:id/resolver | admin | `estatus: 'resuelta'` y `fechaFin` = ahora si no la tenía |
+
+Sin token o con token inválido/expirado → 401; rol insuficiente → 403 `{ error: 'No tienes permiso para esta acción' }`.
+
+### Ejemplos curl
+
+```bash
+# Registro y login (guarda el token)
+curl -X POST localhost:3000/api/auth/registro -H 'Content-Type: application/json' \
+  -d '{"nombre":"Ana","email":"ana@example.com","password":"Clave1234"}'
+TOKEN=$(curl -s -X POST localhost:3000/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ana@example.com","password":"Clave1234"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+
+curl localhost:3000/api/auth/me -H "Authorization: Bearer $TOKEN"
+
+# Crear alerta (queda pendiente si eres usuario)
+curl -X POST localhost:3000/api/alertas -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"titulo":"Tolvanera","tipo":"tolvanera","severidad":"media","municipio":"Torreón","ubicacion":{"type":"Point","coordinates":[-103.4,25.54]}}'
+
+# Mis alertas
+curl localhost:3000/api/alertas/mias -H "Authorization: Bearer $TOKEN"
+
+# Moderación (con el token de un admin)
+curl localhost:3000/api/alertas/pendientes -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -X PATCH localhost:3000/api/alertas/<id>/aprobar -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -X PATCH localhost:3000/api/alertas/<id>/rechazar -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"motivo":"Reporte duplicado"}'
+curl -X PATCH localhost:3000/api/alertas/<id>/resolver -H "Authorization: Bearer $ADMIN_TOKEN"
+```
 
 ### Filtros de GET /api/alertas (opcionales y combinables)
 

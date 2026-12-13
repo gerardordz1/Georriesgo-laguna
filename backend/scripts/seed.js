@@ -20,6 +20,15 @@ const alertas = [
     { titulo: 'Falla de suministro de agua en San Pedro del Gallo', descripcion: 'Desabasto por falla en pozo; se atiende con pipas.', tipo: 'agua', severidad: 'baja', municipio: 'San Pedro del Gallo', ubicacion: p(-104.3000, 25.5600), fechaInicio: d(9), fechaFin: d(8), estatus: 'resuelta' }
 ];
 
+// Alertas enviadas por usuarios, para la demo del panel de moderación
+const usuario = { origen: 'usuario', creadaPor: null };
+alertas.push(
+    { ...usuario, aprobacion: 'pendiente', titulo: 'Calles inundadas en colonia Torreón Jardín', descripcion: 'Reporte ciudadano: agua acumulada a la altura de las banquetas.', tipo: 'inundacion', severidad: 'media', municipio: 'Torreón', colonia: 'Torreón Jardín', ubicacion: p(-103.4300, 25.5300), fechaInicio: d(0.1) },
+    { ...usuario, aprobacion: 'pendiente', titulo: 'Poste caído por viento en Lerdo', descripcion: 'Un poste obstruye el paso en la calle principal.', tipo: 'viento_fuerte', severidad: 'alta', municipio: 'Lerdo', ubicacion: p(-103.5200, 25.5400), fechaInicio: d(0.3) },
+    { ...usuario, aprobacion: 'pendiente', titulo: 'Humo de quema agrícola en Viesca', descripcion: 'Columna de humo visible desde la carretera.', tipo: 'calidad_aire', severidad: 'baja', municipio: 'Viesca', ubicacion: p(-102.8000, 25.3400), fechaInicio: d(0.5) },
+    { ...usuario, aprobacion: 'rechazada', motivoRechazo: 'Reporte duplicado: ya existe una alerta vigente para esta zona.', titulo: 'Tolvanera en Gómez Palacio', descripcion: 'Polvo en suspensión en el centro.', tipo: 'tolvanera', severidad: 'media', municipio: 'Gómez Palacio', ubicacion: p(-103.5000, 25.5600), fechaInicio: d(1.5) }
+);
+
 if (!process.env.MONGODB_URI) {
     console.error('Falta MONGODB_URI en .env');
     process.exit(1);
