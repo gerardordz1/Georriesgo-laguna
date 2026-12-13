@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 import Alerta from '../models/Alerta.js';
 import {
-    TIPOS, SEVERIDADES, ESTATUS, ESTADOS, MUNICIPIOS, MUNICIPIOS_POR_ESTADO, estadoDeMunicipio
+    TIPOS, SEVERIDADES, ESTATUS, ESTADOS, MUNICIPIOS_POR_ESTADO, estadoDeMunicipio
 } from '../config/catalogos.js';
+import { construirFiltro, paginacion } from '../utils/filtrosAlertas.js';
 
 const CAMPOS_PERMITIDOS = [
     'titulo', 'descripcion', 'tipo', 'severidad', 'municipio',
@@ -10,6 +11,7 @@ const CAMPOS_PERMITIDOS = [
 ];
 
 const NO_ENCONTRADA = { error: 'Alerta no encontrada' };
+const YA_REVISADA = { error: 'La alerta ya fue revisada' };
 
 function soloPermitidos(body) {
     const out = {};
@@ -17,10 +19,6 @@ function soloPermitidos(body) {
         if (body[k] !== undefined) out[k] = body[k];
     }
     return out;
-}
-
-function escaparRegex(texto) {
-    return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function catalogos(_req, res) {
@@ -35,55 +33,38 @@ export function catalogos(_req, res) {
     });
 }
 
-export async function listar(req, res, next) {
+// Ejecuta una consulta paginada. `base` fuerza condiciones que el query string no puede sobrescribir.
+async function listarCon(req, res, next, { base, permitirAprobacion = false, orden = { fechaInicio: -1 }, poblar = false }) {
     try {
-        const q = req.query;
-        const filtro = {};
-        const errores = [];
-
-        const enums = [
-            ['estado', ESTADOS], ['municipio', MUNICIPIOS], ['tipo', TIPOS],
-            ['severidad', SEVERIDADES], ['estatus', ESTATUS]
-        ];
-        for (const [campo, lista] of enums) {
-            if (q[campo] === undefined || q[campo] === '') continue;
-            if (typeof q[campo] !== 'string' || !lista.includes(q[campo])) {
-                errores.push(`${campo} inválido. Permitidos: ${lista.join(', ')}`);
-            } else {
-                filtro[campo] = q[campo];
-            }
-        }
-
-        const rango = {};
-        for (const [param, op] of [['desde', '$gte'], ['hasta', '$lte']]) {
-            if (q[param] === undefined || q[param] === '') continue;
-            const f = new Date(q[param]);
-            if (typeof q[param] !== 'string' || Number.isNaN(f.getTime())) {
-                errores.push(`${param} inválido. Usa una fecha ISO (ej. 2026-01-31)`);
-            } else {
-                rango[op] = f;
-            }
-        }
-        if (Object.keys(rango).length) filtro.fechaInicio = rango;
-
-        if (q.q !== undefined && q.q !== '') {
-            if (typeof q.q !== 'string') errores.push('q debe ser texto');
-            else filtro.titulo = new RegExp(escaparRegex(q.q), 'i');
-        }
-
+        const { filtro, errores } = construirFiltro(req.query, { permitirAprobacion });
         if (errores.length) return res.status(400).json({ error: errores.join('. ') });
 
-        const page = Math.max(parseInt(q.page, 10) || 1, 1);
-        const limit = Math.min(Math.max(parseInt(q.limit, 10) || 50, 1), 200);
+        const consulta = { ...filtro, ...base };
+        const { page, limit, skip } = paginacion(req.query);
 
-        const [data, total] = await Promise.all([
-            Alerta.find(filtro).sort({ fechaInicio: -1 }).skip((page - 1) * limit).limit(limit),
-            Alerta.countDocuments(filtro)
-        ]);
+        let busqueda = Alerta.find(consulta).sort(orden).skip(skip).limit(limit);
+        if (poblar) busqueda = busqueda.populate('creadaPor', 'nombre email');
+        const [data, total] = await Promise.all([busqueda, Alerta.countDocuments(consulta)]);
         res.json({ data, total, page, limit });
     } catch (err) {
         next(err);
     }
+}
+
+export function listar(req, res, next) {
+    return listarCon(req, res, next, { base: { aprobacion: 'aprobada' } });
+}
+
+export function listarMias(req, res, next) {
+    return listarCon(req, res, next, { base: { creadaPor: req.usuario._id }, permitirAprobacion: true });
+}
+
+export function listarPendientes(req, res, next) {
+    return listarCon(req, res, next, {
+        base: { aprobacion: 'pendiente' },
+        orden: { createdAt: 1 },
+        poblar: true
+    });
 }
 
 export async function obtenerPorId(req, res, next) {
@@ -91,6 +72,12 @@ export async function obtenerPorId(req, res, next) {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json(NO_ENCONTRADA);
         const item = await Alerta.findById(req.params.id);
         if (!item) return res.status(404).json(NO_ENCONTRADA);
+
+        if (item.aprobacion !== 'aprobada') {
+            const u = req.usuario;
+            const permitido = u && (u.rol === 'admin' || (item.creadaPor && item.creadaPor.equals(u._id)));
+            if (!permitido) return res.status(404).json(NO_ENCONTRADA);
+        }
         res.json({ data: item });
     } catch (err) {
         next(err);
@@ -99,7 +86,13 @@ export async function obtenerPorId(req, res, next) {
 
 export async function crear(req, res, next) {
     try {
-        const item = await Alerta.create(soloPermitidos(req.body));
+        const esAdmin = req.usuario.rol === 'admin';
+        const item = await Alerta.create({
+            ...soloPermitidos(req.body),
+            origen: esAdmin ? 'admin' : 'usuario',
+            aprobacion: esAdmin ? 'aprobada' : 'pendiente',
+            creadaPor: req.usuario._id
+        });
         res.status(201).json({ data: item });
     } catch (err) {
         next(err);
@@ -141,6 +134,49 @@ export async function eliminar(req, res, next) {
         const item = await Alerta.findByIdAndDelete(req.params.id);
         if (!item) return res.status(404).json(NO_ENCONTRADA);
         res.json({ ok: true, mensaje: 'Alerta eliminada' });
+    } catch (err) {
+        next(err);
+    }
+}
+
+// Transición atómica pendiente -> aprobada/rechazada: 404 si no existe, 409 si ya fue revisada
+async function revisar(req, res, next, cambios) {
+    try {
+        const { id } = req.params;
+        if (!mongoose.isValidObjectId(id)) return res.status(404).json(NO_ENCONTRADA);
+        const item = await Alerta.findOneAndUpdate(
+            { _id: id, aprobacion: 'pendiente' },
+            { ...cambios, revisadaPor: req.usuario._id, fechaRevision: new Date() },
+            { new: true, runValidators: true }
+        );
+        if (item) return res.json({ data: item });
+        const existe = await Alerta.exists({ _id: id });
+        return res.status(existe ? 409 : 404).json(existe ? YA_REVISADA : NO_ENCONTRADA);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export function aprobar(req, res, next) {
+    return revisar(req, res, next, { aprobacion: 'aprobada', $unset: { motivoRechazo: 1 } });
+}
+
+export function rechazar(req, res, next) {
+    return revisar(req, res, next, { aprobacion: 'rechazada', motivoRechazo: req.body.motivo.trim() });
+}
+
+export async function resolver(req, res, next) {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json(NO_ENCONTRADA);
+        const item = await Alerta.findById(req.params.id);
+        if (!item) return res.status(404).json(NO_ENCONTRADA);
+        item.estatus = 'resuelta';
+        if (!item.fechaFin) {
+            const ahora = new Date();
+            item.fechaFin = ahora < item.fechaInicio ? item.fechaInicio : ahora;
+        }
+        await item.save();
+        res.json({ data: item });
     } catch (err) {
         next(err);
     }

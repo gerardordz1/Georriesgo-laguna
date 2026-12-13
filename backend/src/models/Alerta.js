@@ -38,7 +38,10 @@ const alertaSchema = new mongoose.Schema({
     estatus: { type: String, enum: ESTATUS, default: 'activa' },
     origen: { type: String, enum: ORIGENES, default: 'admin' },
     aprobacion: { type: String, enum: APROBACIONES, default: 'aprobada' },
-    motivoRechazo: String
+    motivoRechazo: String,
+    creadaPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
+    revisadaPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
+    fechaRevision: Date
 }, { timestamps: true });
 
 alertaSchema.pre('validate', function () {
@@ -48,5 +51,7 @@ alertaSchema.pre('validate', function () {
 alertaSchema.index({ ubicacion: '2dsphere' });
 alertaSchema.index({ municipio: 1, tipo: 1, estatus: 1 });
 alertaSchema.index({ fechaInicio: -1 });
+alertaSchema.index({ aprobacion: 1, fechaInicio: -1 });
+alertaSchema.index({ creadaPor: 1 });
 
 export default mongoose.model('Alerta', alertaSchema);

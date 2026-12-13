@@ -4,6 +4,17 @@ function fechaValida(v) {
     return !Number.isNaN(new Date(v).getTime());
 }
 
+export function validarMotivo(req, res, next) {
+    const m = req.body?.motivo;
+    if (typeof m !== 'string' || m.trim().length < 3 || m.trim().length > 300) {
+        return res.status(400).json({
+            error: 'Datos inválidos',
+            detalles: [{ campo: 'motivo', mensaje: 'El motivo es obligatorio y debe tener de 3 a 300 caracteres' }]
+        });
+    }
+    next();
+}
+
 export function validarAlerta(req, res, next) {
     const b = req.body;
     const detalles = [];

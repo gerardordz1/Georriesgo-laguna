@@ -9,6 +9,16 @@ async function arrancar() {
     if (!process.env.MONGODB_URI) {
         throw new Error('Falta MONGODB_URI en .env');
     }
+    const secreto = process.env.JWT_SECRET;
+    if (!secreto) {
+        throw new Error('Falta JWT_SECRET en .env');
+    }
+    if (secreto.length < 32) {
+        throw new Error('JWT_SECRET es demasiado corto: debe tener al menos 32 caracteres');
+    }
+    if (secreto === 'cambia-esto-por-un-secreto-largo-y-aleatorio') {
+        throw new Error('JWT_SECRET tiene el valor de ejemplo: genera uno propio (ej. openssl rand -hex 48)');
+    }
     await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
     console.log('Georriesgo Laguna: MongoDB conectado');
 

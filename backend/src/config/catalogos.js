@@ -8,6 +8,7 @@ export const SEVERIDADES = ['baja', 'media', 'alta', 'critica'];
 export const ESTATUS = ['activa', 'resuelta'];
 export const ORIGENES = ['automatica', 'usuario', 'admin'];
 export const APROBACIONES = ['pendiente', 'aprobada', 'rechazada'];
+export const ROLES = ['usuario', 'admin'];
 
 export const MUNICIPIOS_POR_ESTADO = {
     Coahuila: ['Torreón', 'Matamoros', 'San Pedro de las Colonias', 'Francisco I. Madero', 'Viesca'],

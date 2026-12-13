@@ -1,9 +1,11 @@
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import authRoutes from './routes/auth.routes.js';
 import alertasRoutes from './routes/alertas.routes.js';
 import { logger } from './middleware/logger.js';
 import { notFound } from './middleware/notFound.js';
+import { errorHandler as authErrorHandler } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -33,9 +35,11 @@ if (process.env.NODE_ENV !== 'production') {
     });
 }
 
+app.use('/api/auth', authRoutes);
 app.use('/api/alertas', alertasRoutes);
 
 app.use(notFound);
+app.use(authErrorHandler);
 app.use(errorHandler);
 
 export default app;
