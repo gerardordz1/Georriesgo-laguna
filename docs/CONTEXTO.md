@@ -11,19 +11,19 @@ Requisitos de la entrega (del profesor):
 - Estructura: `backend/` (src con app, server, routes, controllers, models, middleware; `.env.example`; package.json), `frontend/` (src con components, pages, services/api.js; `.env.example`; package.json) y README.md en la raíz.
 - PROHIBIDO en la entrega: subir `.env` con secretos, subir `node_modules`, entregar solo frontend o solo backend, usar un tema distinto al asignado sin avisar al profesor.
 - Requisitos del backend (Mini A): CRUD completo, persistencia en Mongo local, `.env.example`, validaciones (obligatorios + enums), al menos 2 filtros por query string, middleware (JSON, logger, 404, manejador de errores) y GET /api/health. TODO CUMPLIDO Y VERIFICADO.
-- Requisitos del frontend: el usuario los enviará más adelante; pídelos antes de construir el frontend.
+- Requisitos del frontend: cumplidos (ver sección 7).
 
 ## 2. Entorno
 - VS Code Remote-SSH a una instancia OCI: Rocky Linux 9.8, x86_64, usuario `rocky`, ~764 MiB de RAM + swap de 6 GB (/.swapfile 4G de la imagen y /swapfile 2G). Con tan poca RAM, `vite build` y `npm install` pueden ser lentos o morir: vigilar la memoria.
 - Node v24.14.0, npm 11.9.0, MongoDB 8.0 como servicio `mongod` (solo 127.0.0.1), mongosh 2.14.2. Verificar si se limitó la caché de WiredTiger en /etc/mongod.conf (cacheSizeGB 0.25).
 - Repo git en `/home/rocky/georriesgo-laguna` (rama main, remoto GitHub "Georriesgo-Laguna"). `/home/rocky/backend_ejemplo` es la copia intacta del backend de clase: NO tocar. .gitignore de la raíz: node_modules/, .env, .env.*, !.env.example, dist/, .DS_Store, *.log, backend_ejemplo/.
-- El usuario suele tener un `node --watch src/server.js` corriendo en el puerto 3000. Para el smoke test usar otro puerto: `PORT=3010 CLIMA_ACTIVO=false node src/server.js` y `PORT=3010 npm run smoke`.
+- Ahora el puerto 3000 lo ocupa la API de producción bajo PM2 (`georriesgo-api`); para desarrollar, `pm2 stop georriesgo-api` o usar otro puerto. Antes el usuario corría `node --watch src/server.js` ahí. Para el smoke test usar otro puerto: `PORT=3010 CLIMA_ACTIVO=false node src/server.js` y `PORT=3010 npm run smoke`.
 - Este entorno de Copilot bloquea `pkill` y `kill` sin PID numérico: arrancar la API con la herramienta de terminal en segundo plano y detenerla con "Stop Terminal Session".
 - DNS: hay un registro hecho en Webmin con el profesor; falta revisarlo en el despliegue (no asumir nada de él todavía).
 
 ## 3. Reglas de trabajo con el asistente
 - Idioma: español. Código ESM (`import/export`), respuestas JSON `{ data: ... }`, errores `{ error, detalles: [{campo, mensaje}] }`, mensajes en español.
-- NO ejecutar `git add/commit/push`: los commits los hace el usuario tras revisar el diff.
+- Git: al inicio no se hacía `git add/commit/push`; ahora el usuario lo pide explícitamente en cada fase (trabajo en la rama `frontend`) y los commits NO llevan co-autor (ni Copilot ni nadie). Sin esa petición, no commitear.
 - NO leer, mostrar ni modificar `backend/.env` (ni futuros `.env`). Para comprobar una variable: `grep -c '^NOMBRE=' .env`.
 - No instalar dependencias nuevas sin preguntar. No usar sudo ni tocar firewall/SELinux sin mostrar el comando y esperar confirmación.
 - Ahorrar tokens: escribir archivos directo a disco, no pegarlos completos en el chat, respuestas cortas; verificar con comandos reales y entregar checklist ✅/❌ con evidencia.
@@ -31,9 +31,9 @@ Requisitos de la entrega (del profesor):
 - Preferencia de modelo: Claude Sonnet para tareas grandes; Haiku 4.5 para ajustes pequeños.
 
 ## 4. Estado del backend (carpeta `backend/`)
-Fase 1 (CRUD de alertas) ✅, fase 2 (auth y moderación) ✅, interruptor de moderación ✅, fase 3 parte A (clima en tiempo real) ✅ (hecha, pendiente de commit si el usuario aún no lo hizo). Falta la fase 3 parte B (sección 8).
+Fase 1 (CRUD de alertas) ✅, fase 2 (auth y moderación) ✅, interruptor de moderación ✅, fase 3 parte A (clima en tiempo real) ✅ (hecha, pendiente de commit si el usuario aún no lo hizo). Fase 3 parte B hecha (sección 6).
 
-Scripts npm: dev, start, seed (`-- --reset` borra solo alertas), smoke, test:reglas, clima:actualizar, crear-admin. (La parte B agrega clima:historico.) Smoke: 66 comprobaciones OK; test:reglas: 16 OK.
+Scripts npm: dev, start, seed (`-- --reset` borra solo alertas), smoke, test:reglas, clima:actualizar, crear-admin. (La parte B agrega clima:historico.) Smoke: 93 comprobaciones OK (incluye fotos); test:reglas: 20 OK.
 
 Variables de entorno (`backend/.env.example` las documenta): PORT=3000, HOST=127.0.0.1, MONGODB_URI=mongodb://127.0.0.1:27017/georriesgo_laguna, CORS_ORIGIN=http://localhost:5173 (lista separada por comas), NODE_ENV, JWT_SECRET (mínimo 32 caracteres; el servidor no arranca con uno débil), JWT_EXPIRES_IN=8h, BCRYPT_ROUNDS=10, MODERACION_ALERTAS (en el .env del usuario vale `false`: las alertas de usuarios se publican directo; con `true` quedan pendientes), CLIMA_ACTIVO (false apaga el programador), CLIMA_CRON=*/30 * * * *, CLIMA_TIMEOUT_MS=10000. En producción generar un JWT_SECRET distinto con `openssl rand -hex 32`.
 
@@ -80,18 +80,22 @@ Archivos clave (src/): config/catalogos.js, config/umbrales.js, config/moderacio
 ## 6. Parte B del backend (fase 3B): HECHA y commiteada
 Ver el prompt de la sección 9. Resumen: modelo HistoricoDiario, backfill ERA5 (`npm run clima:historico`), detección de sequía (lluvia de los últimos 90 días contra el promedio histórico, solo con ≥10 años), cron diario a las 06:00, y GET /api/clima/historial. El backfill completo (`npm run clima:historico`, desde 2005-01-01) lo ejecuta el usuario; hasta entonces el historial y la sequía tienen pocos datos. Hecho también: validación del punto por polígono y BBOX ampliado (ver sección 4).
 
-## 7. Pendiente: frontend (carpeta `frontend/`, hoy vacía)
-Stack: React + Vite + React Router; `src/services/api.js` (base URL de `VITE_API_URL`, token JWT en localStorage, manejo de 401), `AuthContext`, componentes y páginas; `.env.example` con VITE_API_URL y VITE_STADIA_KEY. Importar `data/geo/municipios.geojson` (raíz del repo) para detectar el municipio del pin; si Vite no resuelve la ruta fuera de `frontend/`, copiarlo a `frontend/src/data/` con el mismo contenido. El usuario está diseñando en Figma y enviará capturas y requisitos del frontend: pedirlos antes de empezar.
-Páginas y rutas planeadas (mínimo 8, ideal 11): Inicio `/` (tarjetas de clima actual + resumen de alertas), Mapa y lista con filtros `/mapa`, Detalle `/alertas/:id`, Login/Registro `/login`, Crear alerta `/alertas/nueva` (el mismo formulario edita en `/alertas/:id/editar`, solo admin), Mis alertas `/mis-alertas` (estado y motivo de rechazo), Moderación `/admin/moderacion` (panel de pendientes con aprobar/rechazar con motivo), Historial `/historial` (filtro de fechas y gráficas), Acerca de `/acerca` (metodología de umbrales y fuentes), 404.
-Navegación por rol: visitante ve "Iniciar sesión"; usuario ve además "Crear alerta" y "Mis alertas"; admin ve además "Moderación" y en el detalle Editar, Resolver y Eliminar (proteger también en el backend, ya hecho). Estados de UI: cargando (skeleton), vacío, error de API con reintentar, confirmar eliminación, rechazar con motivo, panel de filtros en móvil.
+## 7. Frontend: HECHO (carpeta `frontend/`, rama `frontend` en GitHub)
+React 19 + Vite + React Router 7, CSS propio (SIN Tailwind, decisión del usuario), react-leaflet, Recharts (Historial con carga diferida). Nombre de la app: "Georriesgo Laguna". Detalle de estructura, rutas y convenciones en `frontend/README.md`.
+- 12 rutas: `/` Inicio, `/mapa`, `/alertas/:id`, `/login` (entrar y registrarse), `/alertas/nueva`, `/alertas/:id/editar` (admin), `/mis-alertas`, `/admin/moderacion` (admin), `/perfil`, `/historial` (pestañas clima y alertas por semana y tipo), `/acerca`, 404.
+- Decisiones: "Grave" y "Urgente" de los diseños = severidad `critica`; el mapa dibuja marcadores y halos de color por severidad (visuales) y resalta el polígono del municipio; el pin autollena municipio y estado con punto en polígono propio sin dependencias (`utils/geo.js`, `npm run test:geo` lo compara con el backend); teselas Stadia sin clave (autorización por dominio) con respaldo a OpenStreetMap tras 4 errores de teselas; la clave `VITE_STADIA_KEY` es opcional. No se implementó "Asignar a Protección Civil".
+- Fotos opcionales (backend con multer): hasta 3 por alerta, 3 MB c/u, JPG/PNG/WebP, `POST/DELETE /api/alertas/:id/fotos`, servidas en `/api/uploads/:archivo`, guardadas en `backend/uploads/` (fuera de Git). Smoke: 93 comprobaciones; test:reglas: 20.
+- Ya no está vacía: el diseño de Figma (capturas Gemini) se siguió como referencia de estilo. Sin verificación visual automática: el navegador de Copilot no alcanza los puertos del servidor remoto; el usuario revisa en el navegador.
+- Un "reporte" ciudadano = Alerta con origen `usuario`; queda `pendiente` solo con MODERACION_ALERTAS=true. El usuario la dejó en `false` y presentará la moderación como mejora futura (el panel ya existe).
+- Posible rediseño por otra persona: crea una rama, cambia `frontend/src/index.css` y componentes, PR; se publica con `bash deploy/redeploy.sh`.
 
-## 8. Pendiente: despliegue en OCI (al final)
-- API con PM2 en UNA sola instancia (el cron corre dentro del proceso); `.env` de producción en el servidor (no en Git) con JWT_SECRET nuevo, NODE_ENV=production y CORS_ORIGIN del dominio o IP.
-- Frontend: `npm run build` y Nginx sirve `frontend/dist` con fallback a `index.html` (SPA) y `proxy_pass http://127.0.0.1:3000` para `/api`. Con SELinux activo en Rocky puede hacer falta `setsebool -P httpd_can_network_connect 1`. Abrir el puerto 80 (y 443 si hay HTTPS) en firewalld y en la security list de OCI; NO abrir 3000 ni 27017.
-- Actualizar con `git pull`, `npm install`, `npm run build` y `pm2 restart`.
-- HTTPS con certificado (Let's Encrypt) requiere dominio: necesario para "Usar mi ubicación" y recomendable para la demo. Revisar el DNS de Webmin (registro A hacia la IP pública).
-- README raíz con instalación, variables de entorno, scripts y credenciales de demostración (nunca contraseñas reales ni secretos). Etiqueta final de entrega (tag) y revisar `git ls-files` sin .env ni node_modules.
-- Guion de demo (5 min): mapa público y clima actual, registro/login como usuario, crear alerta con pin, entrar como admin y moderar (o ver la alerta publicada), simular una alerta automática, ver historial y gráficas.
+## 8. Despliegue en OCI: HECHO (publicado)
+- Web: http://23130551.fs1.jcarlos19.com y http://157.151.234.179 (solo HTTP; sin HTTPS no funciona "Usar mi ubicación"). Nginx 1.20 en el 80 sirve el build copiado a `/usr/share/nginx/html/georriesgo` (SELinux Enforcing no deja leer /home/rocky) y hace proxy de `/api` a 127.0.0.1:3000; config en `deploy/nginx-georriesgo.conf` (`client_max_body_size 12m`). `setsebool -P httpd_can_network_connect 1` aplicado. firewalld: http y dns abiertos; OCI: 22, 80 y 53 (TCP/UDP).
+- API con PM2 (`georriesgo-api`, una sola instancia, `pm2 save` y `pm2 startup` hechos, servicio `pm2-rocky`).
+- DNS: el subdominio está delegado a esta instancia, que corre BIND (named) autoritativo solo para esa zona (`/var/named/23130551.fs1.jcarlos19.com.hosts`, A a la IP pública). `/etc/named.conf` editado (respaldo `named.conf.bak`): listen-on con 10.0.0.188, `allow-query { any; }`, `recursion no`. Resuelve desde internet. Webmin también está instalado.
+- Redeploy: `bash deploy/redeploy.sh` (git pull, npm install, build, copia, reload). README raíz documenta todo.
+- Pendiente del usuario: en `backend/.env` poner `NODE_ENV=production` y un `JWT_SECRET` nuevo (`openssl rand -hex 32`) y `pm2 restart georriesgo-api --update-env`; decidir HTTPS (Let's Encrypt, necesita puerto 443) y fusionar la rama `frontend` a `main` antes de la entrega; revisar `git ls-files` sin .env ni node_modules y poner tag.
+- Guion de demo (5 min): mapa público y clima actual, registro/login como usuario, crear alerta con pin (y foto), entrar como admin (editar/resolver/eliminar; moderar si se activa la moderación), simular una alerta automática (`POST /api/clima/simular`), ver historial y gráficas.
 
 ## 9. PROMPT PARA LA PARTE B DEL BACKEND (fase 3B)
 Usar en un chat nuevo en modo Agent con Sonnet. Los comandos de verificación siguen las reglas de la sección 3.
