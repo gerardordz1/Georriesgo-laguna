@@ -25,7 +25,7 @@ function aQuery(params = {}) {
   return s ? `?${s}` : '';
 }
 
-async function pedir(metodo, ruta, { cuerpo, params, conToken = true } = {}) {
+async function pedir(metodo, ruta, { cuerpo, params, conToken = true, formData } = {}) {
   const headers = {};
   const token = obtenerToken();
   if (token && conToken) headers.Authorization = `Bearer ${token}`;
@@ -36,7 +36,8 @@ async function pedir(metodo, ruta, { cuerpo, params, conToken = true } = {}) {
     res = await fetch(`${BASE}${ruta}${aQuery(params)}`, {
       method: metodo,
       headers,
-      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined
+      // Con FormData el navegador fija el Content-Type (multipart y boundary)
+      body: formData ?? (cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined)
     });
   } catch {
     throw new ErrorApi('No se pudo conectar con el servidor', 0);
@@ -56,6 +57,8 @@ async function pedir(metodo, ruta, { cuerpo, params, conToken = true } = {}) {
   return json;
 }
 
+export const urlFoto = (archivo) => `${BASE}/uploads/${archivo}`;
+
 export const api = {
   login: (email, password) => pedir('POST', '/auth/login', { cuerpo: { email, password }, conToken: false }),
   registro: (nombre, email, password) => pedir('POST', '/auth/registro', { cuerpo: { nombre, email, password }, conToken: false }),
@@ -73,6 +76,12 @@ export const api = {
   aprobarAlerta: (id) => pedir('PATCH', `/alertas/${id}/aprobar`),
   rechazarAlerta: (id, motivo) => pedir('PATCH', `/alertas/${id}/rechazar`, { cuerpo: { motivo } }),
   resolverAlerta: (id) => pedir('PATCH', `/alertas/${id}/resolver`),
+  subirFotos: (id, archivos) => {
+    const formData = new FormData();
+    archivos.forEach((f) => formData.append('fotos', f));
+    return pedir('POST', `/alertas/${id}/fotos`, { formData });
+  },
+  quitarFoto: (id, archivo) => pedir('DELETE', `/alertas/${id}/fotos/${archivo}`),
 
   climaActual: () => pedir('GET', '/clima/actual'),
   historial: (params) => pedir('GET', '/clima/historial', { params })
