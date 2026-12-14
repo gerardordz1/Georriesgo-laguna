@@ -68,6 +68,7 @@ npm run seed     # inserta alertas de ejemplo (aprobadas, pendientes y rechazada
 npm run smoke    # prueba de humo contra la API en marcha (crea y elimina un admin temporal @smoke.test); pásale la misma MODERACION_ALERTAS que a la API
 npm run test:reglas   # pruebas de las reglas de clima (sin red ni BD)
 npm run clima:actualizar   # un ciclo manual de clima y alertas con Open-Meteo (usa internet)
+npm run clima:historico    # backfill diario ERA5 a historico_diario (usa internet); ver Historial y sequía
 npm run crear-admin   # crea (o promueve) un admin de forma interactiva
 ```
 
@@ -100,6 +101,7 @@ Pide nombre, email y contraseña (esta última sin mostrarse; mínimo 8 caracter
 | GET | /api/alertas/catalogos | público | Tipos, severidades, estatus, municipios por estado, `centros` (lat, lng, radioKm) y `monitoreados` |
 | GET | /api/alertas/resumen | público | Alertas aprobadas y activas: `{ total, porSeveridad, porTipo, porMunicipio }` |
 | GET | /api/clima/actual | público | Última lectura por municipio monitoreado con `edadMinutos`, `alertasActivas` y `atribucion` |
+| GET | /api/clima/historial | público | `?municipio=` (requerido, monitoreado), `desde` y `hasta` (YYYY-MM-DD; por defecto últimos 30 días; máx. 3660 días, 400 si excede o son inválidas) → `{ data: [{ fecha, tmax, tmin, lluviaMm, rachaMaxKmh, pm10Max, usAqiMax }] }` ascendente; sin dato = `null` |
 | POST | /api/clima/actualizar | admin | Ejecuta un ciclo de clima ahora y devuelve el resumen |
 | POST | /api/clima/simular | admin | Simula valores para un municipio monitoreado (ver Clima) |
 | GET | /api/alertas | público | Solo alertas aprobadas, con filtros y paginación → `{ data, total, page, limit }` |
@@ -224,5 +226,15 @@ curl -X POST http://127.0.0.1:3000/api/clima/simular -H "Authorization: Bearer $
 ```
 
 Valores opcionales: temperatura, sensacion, rachasKmh, pm10, polvo, lluviaMm, lluvia24hMm, nieveCm, codigoClima, cape, usAqi. Filtros útiles: `GET /api/alertas?origen=automatica&simulada=false`.
+
+### Historial y sequía
+
+**Backfill:** `npm run clima:historico -- --desde=2005-01-01 --hasta=YYYY-MM-DD` descarga de la Archive API (`models=era5`) tmax, tmin y lluvia diarios de cada municipio monitoreado y los guarda en `historico_diario` (`bulkWrite` con upsert en bloques de 1000, 2 s entre municipios; idempotente). Por defecto va de 2005-01-01 a hoy menos 7 días (ERA5 tiene ~5 días de retraso). Hazlo una vez antes de depender de la sequía.
+
+**Historial:** `GET /api/clima/historial` combina `historico_diario` (cuando existe ese día) con la agregación diaria de `lecturas` (día en zona America/Monterrey) para los días sin histórico. `rachaMaxKmh`, `pm10Max` y `usAqiMax` salen solo de `lecturas`. En los días que solo vienen de lecturas, `tmax`/`tmin`/`lluviaMm` se calculan con las horas guardadas, así que pueden ser parciales.
+
+**Sequía (`sequia`):** un cron diario a las 06:00 (America/Monterrey, respeta `CLIMA_ACTIVO`) compara la lluvia de los últimos 90 días completos (pronóstico de Open-Meteo con `past_days=90`) contra el promedio histórico de esa misma ventana calendario en los años completos de `historico_diario`. Razón ≤ 0.5 media, ≤ 0.3 alta, ≤ 0.15 crítica (`SEQUIA` en `src/config/umbrales.js`). Solo evalúa con al menos 10 años completos; sin histórico suficiente o sin dato no crea ni resuelve nada. La alerta se resuelve tras 3 evaluaciones diarias seguidas sin cumplirse. Una falla de red solo se registra en el log.
+
+**Limitación:** se compara lluvia reciente del *pronóstico/análisis* de Open-Meteo contra el promedio de **ERA5**: son productos distintos y pueden tener sesgos entre sí, por lo que la razón es un indicador aproximado, no una medición oficial de sequía.
 
 **Atribución obligatoria:** Datos meteorológicos: Open-Meteo.com. Calidad del aire: Copernicus Atmosphere Monitoring Service (CAMS) vía Open-Meteo.

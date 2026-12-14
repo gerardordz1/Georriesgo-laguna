@@ -67,3 +67,32 @@ export function obtenerDiario(municipios) {
         past_days: 2, forecast_days: 3, timezone: 'America/Monterrey', timeformat: 'iso8601'
     });
 }
+
+const URL_ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
+
+// Serie diaria ERA5 de un municipio entre dos fechas YYYY-MM-DD; devuelve [{ fecha, tmax, tmin, lluviaMm }]
+export async function obtenerHistoricoDiario(municipio, desde, hasta) {
+    const [resp] = await pedir(URL_ARCHIVE, [municipio], {
+        start_date: desde, end_date: hasta,
+        daily: 'temperature_2m_max,temperature_2m_min,precipitation_sum',
+        models: 'era5', timezone: 'America/Monterrey', timeformat: 'iso8601'
+    });
+    const d = resp?.daily;
+    return (d?.time ?? []).map((fecha, i) => ({
+        fecha,
+        tmax: d.temperature_2m_max?.[i] ?? null,
+        tmin: d.temperature_2m_min?.[i] ?? null,
+        lluviaMm: d.precipitation_sum?.[i] ?? null
+    }));
+}
+
+// Lluvia diaria de los últimos 90 días (más hoy) por municipio, en el mismo orden: [[{ fecha, lluviaMm }]]
+export async function obtenerLluviaDiaria(municipios) {
+    const resp = await pedir(URL_FORECAST, municipios, {
+        daily: 'precipitation_sum', past_days: 90, forecast_days: 1,
+        timezone: 'America/Monterrey', timeformat: 'iso8601'
+    });
+    return resp.map((r) => (r?.daily?.time ?? []).map((fecha, i) => ({
+        fecha, lluviaMm: r.daily.precipitation_sum?.[i] ?? null
+    })));
+}

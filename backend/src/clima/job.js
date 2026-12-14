@@ -1,9 +1,11 @@
 import Alerta from '../models/Alerta.js';
 import Lectura from '../models/Lectura.js';
 import { CENTROS_MUNICIPIOS, MUNICIPIOS_MONITOREADOS } from '../config/catalogos.js';
-import { LIMPIAS_PARA_RESOLVER } from '../config/umbrales.js';
-import { obtenerHorario, obtenerAire, obtenerDiario } from './openMeteo.js';
+import HistoricoDiario from '../models/HistoricoDiario.js';
+import { LIMPIAS_PARA_RESOLVER, SEQUIA } from '../config/umbrales.js';
+import { obtenerHorario, obtenerAire, obtenerDiario, obtenerLluviaDiaria } from './openMeteo.js';
 import { evaluarLectura } from './reglas.js';
+import { evaluarSequia, promedioHistorico, ventana, aFecha } from './sequia.js';
 
 const MS_HORA = 3600000;
 const PREFIJO_SIMULACION = '[SIMULACIÓN] ';
@@ -166,5 +168,79 @@ export async function actualizarClima({ valoresSimulados, municipio } = {}) {
         return { ok: false, error: err.message };
     } finally {
         corriendo = false;
+    }
+}
+
+// Crea o actualiza la alerta de sequía; con condicion=null suma una evaluación limpia y a las
+// LIMPIAS_PARA_RESOLVER seguidas la resuelve (el ciclo de 30 minutos excluye 'sequia' a propósito)
+export async function sincronizarSequia(municipio, condicion) {
+    const res = { creadas: 0, actualizadas: 0, resueltas: 0 };
+    const base = { origen: 'automatica', estatus: 'activa', municipio, claveRegla: 'sequia', simulada: { $ne: true } };
+
+    if (!condicion) {
+        await Alerta.updateMany(base, { $inc: { limpiasConsecutivas: 1 } });
+        const r = await Alerta.updateMany(
+            { ...base, limpiasConsecutivas: { $gte: LIMPIAS_PARA_RESOLVER } },
+            { $set: { estatus: 'resuelta', fechaFin: new Date() } }
+        );
+        res.resueltas = r.modifiedCount;
+        return res;
+    }
+
+    const datos = {
+        titulo: `${condicion.titulo} en ${municipio}`, descripcion: condicion.descripcion,
+        severidad: condicion.severidad, valores: condicion.valores, limpiasConsecutivas: 0
+    };
+    const actualizada = await Alerta.updateOne(base, { $set: datos });
+    if (actualizada.matchedCount) {
+        res.actualizadas = 1;
+        return res;
+    }
+    const centro = CENTROS_MUNICIPIOS[municipio];
+    try {
+        await Alerta.create({
+            ...datos, tipo: 'sequia', municipio, claveRegla: 'sequia',
+            ubicacion: { type: 'Point', coordinates: [centro.lng, centro.lat] },
+            origen: 'automatica', aprobacion: 'aprobada', estatus: 'activa', fuente: 'open-meteo', simulada: false
+        });
+        res.creadas = 1;
+    } catch (err) {
+        if (err.code !== 11000) throw err;
+    }
+    return res;
+}
+
+const hoyMonterrey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Monterrey' }).format(new Date());
+
+// Evalúa la sequía de cada municipio monitoreado. Sin dato o sin histórico suficiente no toca alertas
+export async function evaluarSequiaDiaria() {
+    const resumen = { evaluados: 0, omitidos: 0, alertasCreadas: 0, alertasActualizadas: 0, alertasResueltas: 0 };
+    try {
+        const municipios = MUNICIPIOS_MONITOREADOS;
+        const series = await obtenerLluviaDiaria(municipios);
+        const fin = aFecha(Date.parse(`${hoyMonterrey()}T00:00:00Z`) - 86400000); // ayer: último día completo
+        const { desde } = ventana(fin);
+
+        for (let i = 0; i < municipios.length; i++) {
+            const m = municipios[i];
+            const dias = (series[i] ?? []).filter((d) => d.fecha >= desde && d.fecha <= fin);
+            const completo = dias.length === SEQUIA.ventanaDias && dias.every((d) => d.lluviaMm !== null);
+            const lluviaMm = completo ? dias.reduce((t, d) => t + d.lluviaMm, 0) : null;
+            const docs = await HistoricoDiario.find({ municipio: m }).select('fecha lluviaMm -_id').lean();
+            const { evaluable, condicion } = evaluarSequia({ lluviaMm, ...promedioHistorico(docs, fin) });
+            if (!evaluable) {
+                resumen.omitidos++;
+                continue;
+            }
+            const r = await sincronizarSequia(m, condicion);
+            resumen.evaluados++;
+            resumen.alertasCreadas += r.creadas;
+            resumen.alertasActualizadas += r.actualizadas;
+            resumen.alertasResueltas += r.resueltas;
+        }
+        return { ok: true, ...resumen };
+    } catch (err) {
+        console.error('Georriesgo Laguna: error al evaluar la sequía:', err.message);
+        return { ok: false, error: err.message, ...resumen };
     }
 }

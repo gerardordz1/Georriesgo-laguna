@@ -29,5 +29,13 @@ export const UMBRALES = {
     calidadAire: [[101, 'media'], [151, 'alta'], [201, 'critica']]
 };
 
+// Sequía: lluvia acumulada de los últimos `ventanaDias` días ÷ promedio histórico (ERA5) de la misma
+// ventana calendario. razon <= valor; se aplica el nivel más grave alcanzado. Exige `minAnios` años completos.
+export const SEQUIA = {
+    ventanaDias: 90,
+    minAnios: 10,
+    razones: [[0.5, 'media'], [0.3, 'alta'], [0.15, 'critica']]
+};
+
 // Lecturas consecutivas sin cumplirse la regla antes de resolver una alerta automática
 export const LIMPIAS_PARA_RESOLVER = 3;

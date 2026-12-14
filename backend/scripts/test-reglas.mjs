@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { evaluarLectura } from '../src/clima/reglas.js';
+import { evaluarSequia, promedioHistorico } from '../src/clima/sequia.js';
 import { haversineKm } from '../src/utils/geo.js';
 
 let n = 0;
@@ -98,6 +99,46 @@ prueba('haversineKm', () => {
     assert.equal(haversineKm(25.5, -103.4, 25.5, -103.4), 0);
     const d = haversineKm(25.5428, -103.4068, 25.5611, -103.4986);
     assert.ok(d > 9 && d < 11, String(d));
+});
+
+const sq = (lluviaMm, anios = 15) => evaluarSequia({ lluviaMm, promedioMm: 100, anios });
+
+prueba('evaluarSequia: niveles y umbrales exactos (razón sobre promedio 100 mm)', () => {
+    for (const [mm, esperada] of [[50.1, null], [50, 'media'], [30.1, 'media'], [30, 'alta'], [15.1, 'alta'], [15, 'critica'], [0, 'critica']]) {
+        const r = sq(mm);
+        assert.equal(r.evaluable, true);
+        assert.equal(r.condicion?.severidad ?? null, esperada, `lluvia=${mm}`);
+    }
+    const { condicion } = sq(20);
+    assert.equal(condicion.claveRegla, 'sequia');
+    assert.equal(condicion.tipo, 'sequia');
+    assert.equal(condicion.valores.razon, 0.2);
+});
+
+prueba('evaluarSequia: sin histórico suficiente o con nulos no dispara ni es evaluable', () => {
+    assert.deepEqual(sq(0, 9), { evaluable: false, razon: null, condicion: null });
+    assert.equal(sq(0, 10).condicion.severidad, 'critica');
+    for (const x of [{ lluviaMm: null }, { promedioMm: null }, { promedioMm: 0 }, { anios: null }, { anios: undefined }]) {
+        const r = evaluarSequia({ lluviaMm: 0, promedioMm: 100, anios: 15, ...x });
+        assert.equal(r.evaluable, false);
+        assert.equal(r.condicion, null);
+    }
+    assert.equal(evaluarSequia().evaluable, false);
+});
+
+prueba('promedioHistorico: años completos, ventana de 90 días y cruce de año', () => {
+    const docs = [];
+    // 3 años completos de 90 días con 1 mm/día (ventana que termina el 15 de febrero, cruza el año)
+    for (const y of [2020, 2021, 2022]) {
+        for (let i = 0; i < 90; i++) docs.push({ fecha: new Date(Date.UTC(y, 1, 15) - i * 86400000).toISOString().slice(0, 10), lluviaMm: 1 });
+    }
+    // 2019 incompleto (faltan días) y 2018 con un null: no cuentan
+    for (let i = 0; i < 80; i++) docs.push({ fecha: new Date(Date.UTC(2019, 1, 15) - i * 86400000).toISOString().slice(0, 10), lluviaMm: 5 });
+    for (let i = 0; i < 90; i++) docs.push({ fecha: new Date(Date.UTC(2018, 1, 15) - i * 86400000).toISOString().slice(0, 10), lluviaMm: i === 3 ? null : 5 });
+    const r = promedioHistorico(docs, '2024-02-15');
+    assert.equal(r.anios, 3);
+    assert.equal(r.promedioMm, 90);
+    assert.deepEqual(promedioHistorico([], '2024-02-15'), { promedioMm: null, anios: 0 });
 });
 
 console.log(`\n${n} pruebas de reglas OK`);

@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import Usuario from '../src/models/Usuario.js';
 import Alerta from '../src/models/Alerta.js';
+import Lectura from '../src/models/Lectura.js';
+import HistoricoDiario from '../src/models/HistoricoDiario.js';
 import { moderacionActiva } from '../src/config/moderacion.js';
 
 const BASE = `http://127.0.0.1:${process.env.PORT || 3000}`;
@@ -49,6 +51,51 @@ async function limpiar() {
     const ids = usuarios.map((u) => u._id);
     await Alerta.deleteMany({ $or: [{ creadaPor: { $in: ids } }, { titulo: /^Smoke test/ }, { _id: { $in: idsSimuladas } }] });
     await Usuario.deleteMany({ _id: { $in: ids } });
+}
+
+const FECHAS_PRUEBA = ['2001-03-10', '2001-03-11'];
+async function limpiarHistorial() {
+    await HistoricoDiario.deleteMany({ fecha: { $in: FECHAS_PRUEBA } });
+    // 2001-03-11 06:00 UTC = 00:00 local (UTC-6), y 2001-03-11 18:00 UTC = 12:00 local
+    await Lectura.deleteMany({ fecha: { $gte: new Date('2001-03-01T00:00:00Z'), $lt: new Date('2001-04-01T00:00:00Z') } });
+}
+
+async function fase3B() {
+    console.log('\n--- Fase 3B: historial ---');
+    const url = (q) => `/api/clima/historial?${new URLSearchParams(q)}`;
+    let r = await req('GET', '/api/clima/historial');
+    check('historial sin municipio 400', r.status === 400 && r.json?.detalles?.[0]?.campo === 'municipio', JSON.stringify(r.json));
+    r = await req('GET', url({ municipio: 'Mapimí' }));
+    check('historial municipio no monitoreado 400', r.status === 400, String(r.status));
+    r = await req('GET', url({ municipio: 'Torreón', desde: '2000-01-01', hasta: '2026-01-01' }));
+    check('historial rango > 3660 días 400', r.status === 400, JSON.stringify(r.json));
+    r = await req('GET', url({ municipio: 'Torreón', desde: '2025-02-30', hasta: '2025-03-01' }));
+    check('historial fecha inexistente 400', r.status === 400, String(r.status));
+    r = await req('GET', url({ municipio: 'Torreón', desde: 'ayer' }));
+    check('historial fecha inválida 400', r.status === 400, String(r.status));
+    r = await req('GET', url({ municipio: 'Torreón', desde: '2025-03-02', hasta: '2025-03-01' }));
+    check('historial desde > hasta 400', r.status === 400, String(r.status));
+    r = await req('GET', url({ municipio: 'Torreón' }));
+    check('historial por defecto 200 (≤ 30 días, ascendente)', r.status === 200 && Array.isArray(r.json?.data) && r.json.data.length <= 30 &&
+        r.json.data.every((x, i, a) => i === 0 || a[i - 1].fecha < x.fecha), JSON.stringify(r.json)?.slice(0, 200));
+
+    await limpiarHistorial();
+    await HistoricoDiario.create({ municipio: 'Torreón', fecha: '2001-03-10', tmax: 30, tmin: 12, lluviaMm: 2.5 });
+    await Lectura.create([
+        { municipio: 'Torreón', fecha: new Date('2001-03-10T18:00:00Z'), temperatura: 99, rachasKmh: 40, pm10: 60, usAqi: 80 },
+        { municipio: 'Torreón', fecha: new Date('2001-03-11T07:00:00Z'), temperatura: 20, lluviaMm: 1, rachasKmh: 25, usAqi: 50 },
+        { municipio: 'Torreón', fecha: new Date('2001-03-11T18:00:00Z'), temperatura: 28, lluviaMm: 0.5, rachasKmh: 35, pm10: 90, usAqi: 70 }
+    ]);
+    r = await req('GET', url({ municipio: 'Torreón', desde: '2001-03-10', hasta: '2001-03-11' }));
+    const [d10, d11] = r.json?.data ?? [];
+    check('historial combina histórico y lecturas', r.status === 200 && r.json.data.length === 2 &&
+        d10.fecha === '2001-03-10' && d10.tmax === 30 && d10.tmin === 12 && d10.lluviaMm === 2.5 &&
+        d10.rachaMaxKmh === 40 && d10.pm10Max === 60 && d10.usAqiMax === 80, JSON.stringify(r.json));
+    check('historial día sin histórico usa lecturas (zona America/Monterrey)', d11?.fecha === '2001-03-11' && d11.tmax === 28 &&
+        d11.tmin === 20 && d11.lluviaMm === 1.5 && d11.rachaMaxKmh === 35 && d11.pm10Max === 90 && d11.usAqiMax === 70, JSON.stringify(d11));
+    r = await req('GET', url({ municipio: 'Lerdo', desde: '2001-03-10', hasta: '2001-03-11' }));
+    check('historial sin datos 200 vacío', r.status === 200 && r.json?.data?.length === 0, JSON.stringify(r.json));
+    await limpiarHistorial();
 }
 
 async function fase2() {
@@ -295,10 +342,12 @@ try {
 
     await fase2();
     await fase3A();
+    await fase3B();
 } catch (err) {
     console.error('❌ Error de conexión con la API:', err.message);
     fallos++;
 } finally {
+    await limpiarHistorial().catch(() => {});
     await limpiar().catch((e) => {
         console.error('❌ No se pudo limpiar los datos de prueba:', e.message);
         fallos++;

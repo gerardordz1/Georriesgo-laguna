@@ -1,10 +1,11 @@
 import cron from 'node-cron';
 import Lectura from '../models/Lectura.js';
-import { actualizarClima } from './job.js';
+import { actualizarClima, evaluarSequiaDiaria } from './job.js';
 
 const CRON_DEFECTO = '*/30 * * * *';
 const FRESCURA_MS = 45 * 60000;
 let tarea = null;
+let tareaSequia = null;
 let temporizador = null;
 
 export const climaActivo = () => process.env.CLIMA_ACTIVO !== 'false';
@@ -17,6 +18,14 @@ async function ciclo() {
     }
 }
 
+async function cicloSequia() {
+    try {
+        await evaluarSequiaDiaria();
+    } catch (err) {
+        console.error('Georriesgo Laguna: falla en la evaluación de sequía:', err.message);
+    }
+}
+
 export function iniciarProgramador() {
     if (!climaActivo() || tarea) return;
     let expresion = process.env.CLIMA_CRON || CRON_DEFECTO;
@@ -25,6 +34,7 @@ export function iniciarProgramador() {
         expresion = CRON_DEFECTO;
     }
     tarea = cron.schedule(expresion, ciclo, { timezone: 'America/Monterrey' });
+    tareaSequia = cron.schedule('0 6 * * *', cicloSequia, { timezone: 'America/Monterrey' });
 
     temporizador = setTimeout(async () => {
         try {
@@ -35,7 +45,7 @@ export function iniciarProgramador() {
         }
     }, 10000);
     temporizador.unref();
-    console.log(`Georriesgo Laguna: programador de clima activo (${expresion})`);
+    console.log(`Georriesgo Laguna: programador de clima activo (${expresion}); sequía diaria a las 06:00`);
 }
 
 export function detenerProgramador() {
@@ -44,5 +54,9 @@ export function detenerProgramador() {
     if (tarea) {
         tarea.stop();
         tarea = null;
+    }
+    if (tareaSequia) {
+        tareaSequia.stop();
+        tareaSequia = null;
     }
 }
