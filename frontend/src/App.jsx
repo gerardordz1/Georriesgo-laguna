@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import RutaProtegida from './components/RutaProtegida.jsx';
 import Pendiente from './pages/Pendiente.jsx';
+import Inicio from './pages/Inicio.jsx';
+import Login from './pages/Login.jsx';
 import Perfil from './pages/Perfil.jsx';
 import NoEncontrada from './pages/NoEncontrada.jsx';
 
@@ -9,8 +11,8 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Pendiente titulo="Inicio" fase={2} />} />
-        <Route path="login" element={<Pendiente titulo="Iniciar sesión / Registro" fase={2} />} />
+        <Route index element={<Inicio />} />
+        <Route path="login" element={<Login />} />
         <Route path="mapa" element={<Pendiente titulo="Mapa" fase={3} />} />
         <Route path="alertas/nueva" element={<RutaProtegida><Pendiente titulo="Crear alerta" fase={4} /></RutaProtegida>} />
         <Route path="alertas/:id" element={<Pendiente titulo="Detalle de alerta" fase={4} />} />

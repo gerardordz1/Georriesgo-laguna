@@ -126,3 +126,30 @@ label.campo { display: block; font-weight: 600; margin-bottom: 0.9rem; font-size
 .aviso.ok { background: var(--ok-bg); color: var(--ok); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Inicio */
+.hero { background: linear-gradient(135deg, var(--azul), var(--azul-oscuro)); color: #fff; border-radius: var(--radio); padding: 1.25rem; margin-bottom: 1.25rem; }
+.hero p { opacity: 0.9; }
+.hero .btn { border-color: transparent; }
+.hero .btn.primario { background: var(--naranja); }
+.grid.cuatro { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.clima h2 { margin: 0; }
+.clima .temp { font-size: 2.4rem; font-weight: 700; line-height: 1.1; margin-top: 0.25rem; }
+.datos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.75rem 0; }
+.datos div { background: var(--fondo); border-radius: 10px; padding: 0.4rem 0.6rem; }
+.datos dt { font-size: 0.7rem; color: var(--texto-suave); }
+.datos dd { margin: 0; font-weight: 600; }
+.total { font-size: 2rem; font-weight: 700; }
+
+/* Tarjeta de alerta */
+.tarjeta-alerta { display: grid; gap: 0.4rem; background: var(--tarjeta); border-radius: var(--radio); box-shadow: var(--sombra); padding: 0.9rem 1rem; color: var(--texto); border-left: 4px solid var(--borde); }
+.tarjeta-alerta.sev-baja { border-left-color: var(--sev-baja); }
+.tarjeta-alerta.sev-media { border-left-color: var(--sev-media); }
+.tarjeta-alerta.sev-alta { border-left-color: var(--sev-alta); }
+.tarjeta-alerta.sev-critica { border-left-color: var(--sev-critica); }
+
+/* Login */
+.auth { max-width: 440px; margin: 1rem auto; }
+.pestanas { display: grid; grid-template-columns: 1fr 1fr; background: var(--fondo); border-radius: 10px; padding: 3px; margin-bottom: 1rem; }
+.pestanas button { border: 0; background: transparent; padding: 0.6rem; border-radius: 8px; font-weight: 600; color: var(--texto-suave); cursor: pointer; min-height: 44px; }
+.pestanas button.activa { background: #fff; color: var(--azul); box-shadow: var(--sombra); }
