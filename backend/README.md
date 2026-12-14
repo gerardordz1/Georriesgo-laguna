@@ -114,6 +114,11 @@ Pide nombre, email y contraseña (esta última sin mostrarse; mínimo 8 caracter
 | PATCH | /api/alertas/:id/aprobar | admin | Pendiente → aprobada (409 si ya fue revisada) |
 | PATCH | /api/alertas/:id/rechazar | admin | `{ motivo }` (3-300 caracteres) → rechazada (409 si ya fue revisada) |
 | PATCH | /api/alertas/:id/resolver | admin | `estatus: 'resuelta'` y `fechaFin` = ahora si no la tenía |
+| POST | /api/alertas/:id/fotos | token (creador o admin) | **Opcional.** `multipart/form-data`, campo `fotos` (hasta 3 en total por alerta; JPG, PNG o WebP; máx. 3 MB c/u) → 201 `{ data }` con `fotos: [nombreArchivo]`. Se valida el tipo real por firma del archivo |
+| DELETE | /api/alertas/:id/fotos/:archivo | token (creador o admin) | Quita una foto y borra el archivo |
+| GET | /api/uploads/:archivo | público | Sirve la imagen (bajo `/api` para que el proxy de Nginx la cubra) |
+
+Las fotos se guardan en `backend/uploads/` (fuera de Git; respáldala junto con la BD). Al eliminar una alerta se borran sus archivos. Las URLs son nombres aleatorios (UUID) pero públicas: no subas datos sensibles. Crear una alerta sigue siendo JSON; las fotos se suben después con el id devuelto.
 
 Sin token o con token inválido/expirado → 401; rol insuficiente → 403 `{ error: 'No tienes permiso para esta acción' }`.
 

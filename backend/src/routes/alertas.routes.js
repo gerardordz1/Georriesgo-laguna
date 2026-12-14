@@ -11,9 +11,12 @@ import {
     eliminar,
     aprobar,
     rechazar,
-    resolver
+    resolver,
+    agregarFotos,
+    quitarFoto
 } from '../controllers/alertas.controller.js';
 import { validarAlerta, validarMotivo } from '../middleware/validarAlerta.js';
+import { subirFotos } from '../middleware/subirFotos.js';
 import { autenticar, autenticarOpcional, requiereRol } from '../middleware/auth.js';
 
 const router = Router();
@@ -27,6 +30,8 @@ router.get('/pendientes', ...soloAdmin, listarPendientes);
 router.get('/', listar);
 router.get('/:id', autenticarOpcional, obtenerPorId);
 router.post('/', autenticar, validarAlerta, crear);
+router.post('/:id/fotos', autenticar, subirFotos, agregarFotos);
+router.delete('/:id/fotos/:archivo', autenticar, quitarFoto);
 router.put('/:id', ...soloAdmin, validarAlerta, actualizar);
 router.delete('/:id', ...soloAdmin, eliminar);
 router.patch('/:id/aprobar', ...soloAdmin, aprobar);

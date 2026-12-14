@@ -98,6 +98,68 @@ async function fase3B() {
     await limpiarHistorial();
 }
 
+async function fase4Fotos() {
+    console.log('\n--- Fase 4: fotos opcionales ---');
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const form = (...archivos) => {
+        const f = new FormData();
+        for (const [nombre, buf, tipo] of archivos) f.append('fotos', new Blob([buf], { type: tipo }), nombre);
+        return f;
+    };
+    const subir = async (id, f, token) => {
+        const r = await fetch(`${BASE}/api/alertas/${id}/fotos`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: f });
+        return { status: r.status, json: await r.json().catch(() => null) };
+    };
+    const registrar = async (n) => (await req('POST', '/api/auth/registro', { nombre: `Fotos ${n}`, email: `fotos-${n}-${sufijo}@smoke.test`, password: passUsuario })).json?.token;
+    const tokenA = await registrar('a');
+    const tokenB = await registrar('b');
+
+    let r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: con fotos' }, undefined, tokenA);
+    const id = r.json?.data?._id;
+    check('alerta sin fotos se crea igual (fotos opcionales)', r.status === 201 && Array.isArray(r.json.data.fotos) && r.json.data.fotos.length === 0, JSON.stringify(r.json));
+
+    r = await subir(id, form(['a.png', PNG, 'image/png']));
+    check('subir foto sin token 401', r.status === 401, String(r.status));
+    r = await subir(id, form(['a.png', PNG, 'image/png']), tokenB);
+    check('subir foto de alerta ajena 404', r.status === 404, String(r.status));
+    r = await subir(id, form(['a.txt', Buffer.from('hola'), 'text/plain']), tokenA);
+    check('archivo no imagen 400', r.status === 400, JSON.stringify(r.json));
+    r = await subir(id, form(['falsa.png', Buffer.from('no soy una imagen....'), 'image/png']), tokenA);
+    check('mimetype falso (sin firma de imagen) 400', r.status === 400, JSON.stringify(r.json));
+    r = await subir(id, form(['grande.png', Buffer.concat([PNG, Buffer.alloc(3 * 1024 * 1024)]), 'image/png']), tokenA);
+    check('foto mayor a 3 MB 400', r.status === 400, JSON.stringify(r.json));
+
+    r = await subir(id, form(['a.png', PNG, 'image/png'], ['b.png', PNG, 'image/png']), tokenA);
+    const fotos = r.json?.data?.fotos ?? [];
+    check('subir 2 fotos 201', r.status === 201 && fotos.length === 2 && fotos.every((f) => /^[0-9a-f-]{36}\.png$/.test(f)), JSON.stringify(r.json));
+
+    const g = await fetch(`${BASE}/api/uploads/${fotos[0]}`);
+    check('la foto se sirve en /api/uploads', g.status === 200 && g.headers.get('content-type') === 'image/png' &&
+        g.headers.get('x-content-type-options') === 'nosniff');
+
+    r = await subir(id, form(['c.png', PNG, 'image/png'], ['d.png', PNG, 'image/png']), tokenA);
+    check('superar 3 fotos en total 400', r.status === 400, JSON.stringify(r.json));
+    r = await req('GET', `/api/alertas/${id}`, undefined, undefined, tokenA);
+    check('tras el rechazo siguen 2 fotos', r.json?.data?.fotos?.length === 2);
+
+    r = await req('DELETE', `/api/alertas/${id}/fotos/${fotos[0]}`, undefined, undefined, tokenB);
+    check('quitar foto ajena 404', r.status === 404, String(r.status));
+    r = await req('DELETE', `/api/alertas/${id}/fotos/${fotos[0]}`, undefined, undefined, tokenA);
+    check('quitar foto propia 200', r.status === 200 && r.json.data.fotos.length === 1, JSON.stringify(r.json));
+    const g2 = await fetch(`${BASE}/api/uploads/${fotos[0]}`);
+    check('la foto quitada ya no se sirve', g2.status === 404, String(g2.status));
+    const traversal = await fetch(`${BASE}/api/uploads/..%2F..%2Fpackage.json`);
+    check('uploads no permite salir de la carpeta', traversal.status !== 200, String(traversal.status));
+
+    r = await req('PUT', `/api/alertas/${id}`, { ...valida, titulo: 'Smoke test: con fotos', fotos: ['x.png'] }, undefined, tokenAdmin);
+    check('PUT ignora "fotos" del body', r.status === 200 && r.json.data.fotos.length === 1 && r.json.data.fotos[0] === fotos[1], JSON.stringify(r.json));
+
+    r = await req('DELETE', `/api/alertas/${id}`, undefined, undefined, tokenAdmin);
+    await new Promise((ok) => setTimeout(ok, 200));
+    const g3 = await fetch(`${BASE}/api/uploads/${fotos[1]}`);
+    check('borrar la alerta borra su archivo', r.status === 200 && g3.status === 404, String(g3.status));
+}
+
 async function fase2() {
     console.log('\n--- Fase 2: autenticación y moderación ---');
     const sinHash = (...respuestas) => respuestas.every((x) => !JSON.stringify(x).includes('passwordHash'));
@@ -346,6 +408,7 @@ try {
     await fase2();
     await fase3A();
     await fase3B();
+    await fase4Fotos();
 } catch (err) {
     console.error('❌ Error de conexión con la API:', err.message);
     fallos++;

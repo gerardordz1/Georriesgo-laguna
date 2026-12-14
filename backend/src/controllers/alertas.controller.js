@@ -6,6 +6,8 @@ import {
 } from '../config/catalogos.js';
 import { construirFiltro, paginacion } from '../utils/filtrosAlertas.js';
 import { moderacionActiva } from '../config/moderacion.js';
+import { MAX_FOTOS, esImagenReal, borrarArchivos } from '../middleware/subirFotos.js';
+import path from 'node:path';
 
 const CAMPOS_PERMITIDOS = [
     'titulo', 'descripcion', 'tipo', 'severidad', 'municipio',
@@ -164,7 +166,58 @@ export async function eliminar(req, res, next) {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json(NO_ENCONTRADA);
         const item = await Alerta.findByIdAndDelete(req.params.id);
         if (!item) return res.status(404).json(NO_ENCONTRADA);
+        borrarArchivos(item.fotos);
         res.json({ ok: true, mensaje: 'Alerta eliminada' });
+    } catch (err) {
+        next(err);
+    }
+}
+
+// Fotos opcionales: solo el creador o un admin; el límite de 3 se aplica de forma atómica
+export async function agregarFotos(req, res, next) {
+    const subidas = (req.files || []).map((f) => f.filename);
+    const rechazar = (status, cuerpo) => { borrarArchivos(subidas); return res.status(status).json(cuerpo); };
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) return rechazar(404, NO_ENCONTRADA);
+        if (!subidas.length) {
+            return rechazar(400, { error: 'Datos inválidos', detalles: [{ campo: 'fotos', mensaje: 'Adjunta al menos una imagen en el campo "fotos"' }] });
+        }
+        const item = await Alerta.findById(req.params.id).select('creadaPor fotos');
+        if (!item) return rechazar(404, NO_ENCONTRADA);
+        const u = req.usuario;
+        if (u.rol !== 'admin' && !(item.creadaPor && item.creadaPor.equals(u._id))) {
+            return rechazar(404, NO_ENCONTRADA);
+        }
+        if (!req.files.every((f) => esImagenReal(f.path))) {
+            return rechazar(400, { error: 'Uno de los archivos no es una imagen válida' });
+        }
+        const actualizada = await Alerta.findOneAndUpdate(
+            { _id: item._id, [`fotos.${MAX_FOTOS - subidas.length}`]: { $exists: false } },
+            { $push: { fotos: { $each: subidas } } },
+            { new: true }
+        );
+        if (!actualizada) return rechazar(400, { error: `Máximo ${MAX_FOTOS} fotos por alerta` });
+        res.status(201).json({ data: actualizada });
+    } catch (err) {
+        borrarArchivos(subidas);
+        next(err);
+    }
+}
+
+export async function quitarFoto(req, res, next) {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json(NO_ENCONTRADA);
+        const item = await Alerta.findById(req.params.id).select('creadaPor fotos');
+        if (!item) return res.status(404).json(NO_ENCONTRADA);
+        const u = req.usuario;
+        if (u.rol !== 'admin' && !(item.creadaPor && item.creadaPor.equals(u._id))) {
+            return res.status(404).json(NO_ENCONTRADA);
+        }
+        const archivo = path.basename(req.params.archivo);
+        if (!item.fotos.includes(archivo)) return res.status(404).json({ error: 'Foto no encontrada' });
+        const actualizada = await Alerta.findByIdAndUpdate(item._id, { $pull: { fotos: archivo } }, { new: true });
+        borrarArchivos([archivo]);
+        res.json({ data: actualizada });
     } catch (err) {
         next(err);
     }

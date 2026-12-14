@@ -39,6 +39,12 @@ const alertaSchema = new mongoose.Schema({
     origen: { type: String, enum: ORIGENES, default: 'admin' },
     aprobacion: { type: String, enum: APROBACIONES, default: 'aprobada' },
     motivoRechazo: String,
+    // Nombres de archivo en backend/uploads (opcionales; se suben por POST /alertas/:id/fotos)
+    fotos: {
+        type: [String],
+        default: [],
+        validate: { validator: (f) => f.length <= 3, message: 'Máximo 3 fotos por alerta' }
+    },
     creadaPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
     revisadaPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
     fechaRevision: Date,

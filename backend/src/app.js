@@ -6,6 +6,7 @@ import alertasRoutes from './routes/alertas.routes.js';
 import climaRoutes from './routes/clima.routes.js';
 import { climaActivo } from './clima/programador.js';
 import { obtenerEstado } from './clima/job.js';
+import { DIR_UPLOADS } from './middleware/subirFotos.js';
 import { logger } from './middleware/logger.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler as authErrorHandler } from './middleware/auth.js';
@@ -39,6 +40,13 @@ if (process.env.NODE_ENV !== 'production') {
         next(new Error('Falla controlada de demostración'));
     });
 }
+
+// Bajo /api para que el proxy de Nginx (/api -> Node) también cubra las fotos
+app.use('/api/uploads', express.static(DIR_UPLOADS, {
+    index: false,
+    dotfiles: 'deny',
+    setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff')
+}));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/alertas', alertasRoutes);
