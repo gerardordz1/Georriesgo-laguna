@@ -3,6 +3,7 @@ import Layout from './components/Layout.jsx';
 import RutaProtegida from './components/RutaProtegida.jsx';
 import Pendiente from './pages/Pendiente.jsx';
 import Inicio from './pages/Inicio.jsx';
+import Mapa from './pages/Mapa.jsx';
 import Login from './pages/Login.jsx';
 import Perfil from './pages/Perfil.jsx';
 import NoEncontrada from './pages/NoEncontrada.jsx';
@@ -13,7 +14,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="login" element={<Login />} />
-        <Route path="mapa" element={<Pendiente titulo="Mapa" fase={3} />} />
+        <Route path="mapa" element={<Mapa />} />
         <Route path="alertas/nueva" element={<RutaProtegida><Pendiente titulo="Crear alerta" fase={4} /></RutaProtegida>} />
         <Route path="alertas/:id" element={<Pendiente titulo="Detalle de alerta" fase={4} />} />
         <Route path="alertas/:id/editar" element={<RutaProtegida soloAdmin><Pendiente titulo="Editar alerta" fase={4} /></RutaProtegida>} />

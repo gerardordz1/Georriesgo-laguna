@@ -25,6 +25,10 @@ export const APROBACIONES = { pendiente: 'Pendiente', aprobada: 'Aprobada', rech
 
 export const ORDEN_SEVERIDAD = ['critica', 'alta', 'media', 'baja'];
 
+export const COLOR_SEVERIDAD = { baja: '#16a34a', media: '#d99a1e', alta: '#ea580c', critica: '#dc2626' };
+// Radio (m) del halo que se dibuja alrededor de cada alerta; es solo visual, no un área oficial de afectación
+export const RADIO_SEVERIDAD = { baja: 1000, media: 2000, alta: 3000, critica: 4000 };
+
 export const etiquetaTipo = (t) => TIPOS[t] || t;
 
 export function formatearFecha(iso) {
