@@ -9,7 +9,9 @@
     "start": "node src/server.js",
     "seed": "node scripts/seed.js",
     "crear-admin": "node scripts/crear-admin.js",
-    "smoke": "node scripts/smoke-test.mjs"
+    "smoke": "node scripts/smoke-test.mjs",
+    "test:reglas": "node scripts/test-reglas.mjs",
+    "clima:actualizar": "node scripts/clima-actualizar.js"
   },
   "keywords": [],
   "author": "",
@@ -20,6 +22,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.13.1"
+    "mongoose": "^9.13.1",
+    "node-cron": "^4.6.0"
   }
 }

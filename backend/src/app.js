@@ -3,6 +3,9 @@ import cors from 'cors';
 import mongoose from 'mongoose';
 import authRoutes from './routes/auth.routes.js';
 import alertasRoutes from './routes/alertas.routes.js';
+import climaRoutes from './routes/clima.routes.js';
+import { climaActivo } from './clima/programador.js';
+import { obtenerEstado } from './clima/job.js';
 import { logger } from './middleware/logger.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler as authErrorHandler } from './middleware/auth.js';
@@ -20,10 +23,12 @@ app.use(logger);
 app.use(cors({ origin: origenes }));
 
 app.get('/api/health', (_req, res) => {
+    const { ultimaEjecucion, ok } = obtenerEstado();
     res.status(200).json({
         ok: true,
         servicio: 'georriesgo-laguna',
         mongo: mongoose.connection.readyState === 1 ? 'conectado' : 'desconectado',
+        clima: { activo: climaActivo(), ultimaEjecucion, ok },
         uptime: process.uptime(),
         timestamp: new Date().toISOString()
     });
@@ -37,6 +42,7 @@ if (process.env.NODE_ENV !== 'production') {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/alertas', alertasRoutes);
+app.use('/api/clima', climaRoutes);
 
 app.use(notFound);
 app.use(authErrorHandler);

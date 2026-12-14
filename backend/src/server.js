@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import app from './app.js';
+import { iniciarProgramador, detenerProgramador } from './clima/programador.js';
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -26,11 +27,14 @@ async function arrancar() {
         console.log(`API Georriesgo Laguna en http://${HOST}:${PORT}`);
     });
 
+    iniciarProgramador();
+
     let cerrando = false;
     const cerrar = (senal) => {
         if (cerrando) return;
         cerrando = true;
         console.log(`Georriesgo Laguna: ${senal} recibido, cerrando...`);
+        detenerProgramador();
         server.close(async () => {
             await mongoose.disconnect();
             process.exit(0);

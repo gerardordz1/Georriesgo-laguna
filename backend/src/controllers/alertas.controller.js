@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import Alerta from '../models/Alerta.js';
 import {
-    TIPOS, SEVERIDADES, ESTATUS, ESTADOS, MUNICIPIOS_POR_ESTADO, estadoDeMunicipio
+    TIPOS, SEVERIDADES, ESTATUS, ESTADOS, MUNICIPIOS_POR_ESTADO, CENTROS_MUNICIPIOS, MUNICIPIOS_MONITOREADOS,
+    estadoDeMunicipio
 } from '../config/catalogos.js';
 import { construirFiltro, paginacion } from '../utils/filtrosAlertas.js';
 import { moderacionActiva } from '../config/moderacion.js';
@@ -29,9 +30,38 @@ export function catalogos(_req, res) {
             severidades: SEVERIDADES,
             estatus: ESTATUS,
             estados: ESTADOS,
-            municipios: MUNICIPIOS_POR_ESTADO
+            municipios: MUNICIPIOS_POR_ESTADO,
+            centros: CENTROS_MUNICIPIOS,
+            monitoreados: MUNICIPIOS_MONITOREADOS
         }
     });
+}
+
+// Conteo de alertas aprobadas y activas por severidad, tipo y municipio
+export async function resumen(_req, res, next) {
+    try {
+        const agrupar = (campo) => [{ $group: { _id: `$${campo}`, n: { $sum: 1 } } }];
+        const [r] = await Alerta.aggregate([
+            { $match: { aprobacion: 'aprobada', estatus: 'activa' } },
+            { $facet: {
+                total: [{ $count: 'n' }],
+                porSeveridad: agrupar('severidad'),
+                porTipo: agrupar('tipo'),
+                porMunicipio: agrupar('municipio')
+            } }
+        ]);
+        const aObjeto = (filas) => Object.fromEntries(filas.map((f) => [f._id, f.n]));
+        res.json({
+            data: {
+                total: r.total[0]?.n ?? 0,
+                porSeveridad: aObjeto(r.porSeveridad),
+                porTipo: aObjeto(r.porTipo),
+                porMunicipio: aObjeto(r.porMunicipio)
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
 }
 
 // Ejecuta una consulta paginada. `base` fuerza condiciones que el query string no puede sobrescribir.

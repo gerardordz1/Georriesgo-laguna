@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
     catalogos,
+    resumen,
     listar,
     listarMias,
     listarPendientes,
@@ -20,6 +21,7 @@ const soloAdmin = [autenticar, requiereRol('admin')];
 
 // Rutas fijas antes de /:id
 router.get('/catalogos', catalogos);
+router.get('/resumen', resumen);
 router.get('/mias', autenticar, listarMias);
 router.get('/pendientes', ...soloAdmin, listarPendientes);
 router.get('/', listar);

@@ -54,6 +54,9 @@ cp .env.example .env
 | JWT_SECRET | — | Secreto de firma JWT (obligatorio, mínimo 32 caracteres, distinto del ejemplo). Genera uno con `openssl rand -hex 48`. Si falta o es débil el servidor no arranca |
 | JWT_EXPIRES_IN | 8h | Vigencia del token |
 | BCRYPT_ROUNDS | 10 | Rondas de bcrypt para las contraseñas |
+| CLIMA_ACTIVO | true | `false` apaga el programador de clima (los scripts manuales siguen funcionando) |
+| CLIMA_CRON | */30 * * * * | Cron (zona America/Monterrey) del ciclo de clima y alertas automáticas |
+| CLIMA_TIMEOUT_MS | 10000 | Tiempo máximo por petición a Open-Meteo |
 | MODERACION_ALERTAS | true | Interruptor de moderación. `false` (sin importar mayúsculas) publica directo las alertas de usuarios; cualquier otro valor deja la moderación activa. Se lee una sola vez al arrancar: reinicia la API tras cambiarla (`src/config/moderacion.js`) |
 
 ## Cómo correr
@@ -63,6 +66,8 @@ npm run dev      # desarrollo (recarga automática)
 npm start        # producción
 npm run seed     # inserta alertas de ejemplo (aprobadas, pendientes y rechazada); npm run seed -- --reset borra SOLO alertas antes
 npm run smoke    # prueba de humo contra la API en marcha (crea y elimina un admin temporal @smoke.test); pásale la misma MODERACION_ALERTAS que a la API
+npm run test:reglas   # pruebas de las reglas de clima (sin red ni BD)
+npm run clima:actualizar   # un ciclo manual de clima y alertas con Open-Meteo (usa internet)
 npm run crear-admin   # crea (o promueve) un admin de forma interactiva
 ```
 
@@ -88,11 +93,15 @@ Pide nombre, email y contraseña (esta última sin mostrarse; mínimo 8 caracter
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| GET | /api/health | público | Estado del servicio y de Mongo |
+| GET | /api/health | público | Estado del servicio, de Mongo y del clima (`clima: { activo, ultimaEjecucion, ok }`) |
 | POST | /api/auth/registro | público | `{ nombre, email, password }` → 201 `{ data: { usuario }, token }` (409 si el email existe) |
 | POST | /api/auth/login | público | `{ email, password }` → `{ data: { usuario }, token }` (401 "Credenciales inválidas") |
 | GET | /api/auth/me | token | Usuario actual |
-| GET | /api/alertas/catalogos | público | Tipos, severidades, estatus y municipios por estado |
+| GET | /api/alertas/catalogos | público | Tipos, severidades, estatus, municipios por estado, `centros` (lat, lng, radioKm) y `monitoreados` |
+| GET | /api/alertas/resumen | público | Alertas aprobadas y activas: `{ total, porSeveridad, porTipo, porMunicipio }` |
+| GET | /api/clima/actual | público | Última lectura por municipio monitoreado con `edadMinutos`, `alertasActivas` y `atribucion` |
+| POST | /api/clima/actualizar | admin | Ejecuta un ciclo de clima ahora y devuelve el resumen |
+| POST | /api/clima/simular | admin | Simula valores para un municipio monitoreado (ver Clima) |
 | GET | /api/alertas | público | Solo alertas aprobadas, con filtros y paginación → `{ data, total, page, limit }` |
 | GET | /api/alertas/mias | token | Alertas propias de cualquier aprobación (admite `?aprobacion=`) |
 | GET | /api/alertas/pendientes | admin | Pendientes, más antiguas primero, con `creadaPor` (nombre y email) |
@@ -173,3 +182,47 @@ curl -X DELETE http://127.0.0.1:3000/api/alertas/<id> -H "Authorization: Bearer 
 - Los catálogos viven en `src/config/catalogos.js`.
 
 Errores de validación: `400 { error, detalles: [{ campo, mensaje }] }`.
+
+## Clima y alertas automáticas
+
+Un programador (`node-cron`, `CLIMA_CRON`) consulta [Open-Meteo](https://open-meteo.com/) para Torreón, Gómez Palacio, Lerdo y Matamoros, guarda las lecturas horarias en la colección `lecturas` (upsert por municipio y hora UTC) y crea, actualiza o resuelve alertas automáticas (`origen: 'automatica'`, `fuente: 'open-meteo'`). Hay una sola alerta activa por municipio y regla (índice único parcial). Una alerta se resuelve tras 3 ciclos seguidos sin cumplirse su regla. Al arrancar, si no hay lecturas actualizadas en los últimos 45 minutos, se hace un ciclo a los 10 segundos.
+
+**Fuentes:** forecast (clima horario y diario), air-quality (calidad del aire) y archive (historial, Parte B). Los centros de los municipios en `src/config/catalogos.js` son aproximados y deben verificarse.
+
+**Límites:**
+- No hay datos de rayos ni de granizo para México. La tormenta se detecta por código WMO 95/97 (96 y 99 casi nunca los reportan los modelos globales) y el granizo es una **estimación** (tormenta + CAPE), no una detección.
+- La calidad del aire tiene resolución global de ~45 km: las ciudades cercanas dan valores casi iguales.
+- Un punto de alerta manual debe quedar dentro del radio del municipio elegido (`radioKm`).
+- Una alerta simulada ocupa el lugar de la automática real de la misma regla mientras siga activa (el índice único impide tener ambas).
+
+**Umbrales** (editables en `src/config/umbrales.js`):
+
+| Regla (tipo) | Media | Alta | Crítica |
+|---|---|---|---|
+| calor_extremo: temperatura °C | ≥ 40 | ≥ 43 | ≥ 45 |
+| ola_de_calor: tmax en 3 días seguidos que incluyan hoy | ≥ 40 | todos ≥ 43 | — |
+| frio_extremo: sensación °C | ≤ 3 | ≤ 0 | ≤ -5 |
+| helada: temperatura °C | ≤ 0 | ≤ -3 | — |
+| ola_de_frio (tipo frio_extremo): tmin en 3 días seguidos que incluyan hoy | ≤ 5 | todos ≤ 2 | — |
+| tolvanera: rachas km/h (y PM10 ≥ 100 o polvo ≥ 50 µg/m³) | ≥ 50 | ≥ 65 | ≥ 80 |
+| viento_fuerte: rachas km/h | ≥ 60 | ≥ 75 | ≥ 90 |
+| tormenta_electrica: código WMO | 95 | 97 | 96 o 99 |
+| granizo (estimado): código 95-99 y CAPE J/kg | ≥ 2000 | ≥ 3000 | — |
+| lluvia_intensa: mm por hora | ≥ 10 | ≥ 20 | ≥ 40 |
+| inundacion: lluvia en 24 h, mm | — | ≥ 50 | ≥ 80 |
+| nieve: cm | > 0 | ≥ 2 | — |
+| calidad_aire: US AQI | ≥ 101 | ≥ 151 | ≥ 201 |
+
+Un dato ausente o null nunca dispara una regla.
+
+**Simular** (admin, sin llamar a Open-Meteo; la alerta queda con `simulada: true` y título `[SIMULACIÓN] ...`; las simuladas nunca se resuelven solas, usa `PATCH /api/alertas/:id/resolver` o `DELETE`):
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/clima/simular -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "municipio": "Torreón", "valores": { "temperatura": 44 } }'
+```
+
+Valores opcionales: temperatura, sensacion, rachasKmh, pm10, polvo, lluviaMm, lluvia24hMm, nieveCm, codigoClima, cape, usAqi. Filtros útiles: `GET /api/alertas?origen=automatica&simulada=false`.
+
+**Atribución obligatoria:** Datos meteorológicos: Open-Meteo.com. Calidad del aire: Copernicus Atmosphere Monitoring Service (CAMS) vía Open-Meteo.

@@ -1,4 +1,4 @@
-import { TIPOS, SEVERIDADES, ESTATUS, ESTADOS, MUNICIPIOS, APROBACIONES } from '../config/catalogos.js';
+import { TIPOS, SEVERIDADES, ESTATUS, ESTADOS, MUNICIPIOS, APROBACIONES, ORIGENES } from '../config/catalogos.js';
 
 function escaparRegex(texto) {
     return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -12,7 +12,7 @@ export function construirFiltro(q, { permitirAprobacion = false } = {}) {
 
     const enums = [
         ['estado', ESTADOS], ['municipio', MUNICIPIOS], ['tipo', TIPOS],
-        ['severidad', SEVERIDADES], ['estatus', ESTATUS]
+        ['severidad', SEVERIDADES], ['estatus', ESTATUS], ['origen', ORIGENES]
     ];
     if (permitirAprobacion) enums.push(['aprobacion', APROBACIONES]);
 
@@ -23,6 +23,11 @@ export function construirFiltro(q, { permitirAprobacion = false } = {}) {
         } else {
             filtro[campo] = q[campo];
         }
+    }
+
+    if (q.simulada !== undefined && q.simulada !== '') {
+        if (q.simulada !== 'true' && q.simulada !== 'false') errores.push('simulada inválido. Permitidos: true, false');
+        else filtro.simulada = q.simulada === 'true' ? true : { $ne: true };
     }
 
     const rango = {};

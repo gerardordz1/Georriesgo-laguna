@@ -29,3 +29,21 @@ export function dentroDeBBox(lng, lat) {
         lat >= BBOX.latMin && lat <= BBOX.latMax &&
         lng >= BBOX.lngMin && lng <= BBOX.lngMax;
 }
+
+// Centros aproximados de cada municipio (por verificar) y radio máximo permitido para una alerta
+export const CENTROS_MUNICIPIOS = {
+    'Torreón': { lat: 25.5428, lng: -103.4068, radioKm: 30 },
+    'Gómez Palacio': { lat: 25.5611, lng: -103.4986, radioKm: 30 },
+    'Lerdo': { lat: 25.5394, lng: -103.5250, radioKm: 30 },
+    'Matamoros': { lat: 25.5300, lng: -103.2300, radioKm: 30 },
+    'San Pedro de las Colonias': { lat: 25.7600, lng: -102.9800, radioKm: 60 },
+    'Francisco I. Madero': { lat: 25.7700, lng: -103.2700, radioKm: 60 },
+    'Viesca': { lat: 25.3400, lng: -102.8000, radioKm: 60 },
+    'Mapimí': { lat: 25.8300, lng: -103.8500, radioKm: 60 },
+    'Tlahualilo': { lat: 26.1100, lng: -103.4400, radioKm: 60 },
+    'Cuencamé': { lat: 24.8700, lng: -103.7000, radioKm: 60 },
+    'San Pedro del Gallo': { lat: 25.5600, lng: -104.2900, radioKm: 60 }
+};
+
+// Municipios con monitoreo automático de clima
+export const MUNICIPIOS_MONITOREADOS = ['Torreón', 'Gómez Palacio', 'Lerdo', 'Matamoros'];

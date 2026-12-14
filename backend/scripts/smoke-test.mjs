@@ -42,11 +42,12 @@ const passAdmin = `Aa1-${crypto.randomBytes(12).toString('hex')}`;
 const emailUsuario = `usuario-${sufijo}@smoke.test`;
 const passUsuario = `Bb2-${crypto.randomBytes(12).toString('hex')}`;
 let tokenAdmin;
+const idsSimuladas = [];
 
 async function limpiar() {
     const usuarios = await Usuario.find({ email: /@smoke\.test$/ }).select('_id');
     const ids = usuarios.map((u) => u._id);
-    await Alerta.deleteMany({ $or: [{ creadaPor: { $in: ids } }, { titulo: /^Smoke test/ }] });
+    await Alerta.deleteMany({ $or: [{ creadaPor: { $in: ids } }, { titulo: /^Smoke test/ }, { _id: { $in: idsSimuladas } }] });
     await Usuario.deleteMany({ _id: { $in: ids } });
 }
 
@@ -163,6 +164,71 @@ async function fase2() {
     check('token basura en ruta opcional 401', r.status === 401, String(r.status));
 }
 
+async function fase3A() {
+    console.log('\n--- Fase 3A: clima y alertas automáticas ---');
+    let r = await req('GET', '/api/clima/actual');
+    check('/api/clima/actual 200 con atribución', r.status === 200 && Array.isArray(r.json?.data) &&
+        /Open-Meteo/.test(r.json?.atribucion ?? ''), JSON.stringify(r.json)?.slice(0, 200));
+
+    r = await req('GET', '/api/alertas/resumen');
+    const d = r.json?.data;
+    check('/api/alertas/resumen 200 con estructura', r.status === 200 && Number.isInteger(d?.total) &&
+        ['porSeveridad', 'porTipo', 'porMunicipio'].every((k) => d[k] && typeof d[k] === 'object'), JSON.stringify(r.json)?.slice(0, 200));
+
+    r = await req('GET', '/api/alertas/catalogos');
+    check('catalogos incluye centros y monitoreados', r.json?.data?.centros?.['Torreón']?.radioKm === 30 &&
+        r.json.data.monitoreados?.includes('Torreón'), JSON.stringify(r.json)?.slice(0, 200));
+
+    const sim = { municipio: 'Torreón', valores: { temperatura: 44 } };
+    r = await req('POST', '/api/clima/simular', sim);
+    check('simular sin token 401', r.status === 401, String(r.status));
+    r = await req('POST', '/api/clima/actualizar');
+    check('actualizar sin token 401', r.status === 401, String(r.status));
+
+    r = await req('POST', '/api/auth/login', { email: emailUsuario, password: passUsuario });
+    const tokenUsuario = r.json?.token;
+    r = await req('POST', '/api/clima/simular', sim, undefined, tokenUsuario);
+    check('simular con usuario normal 403', r.status === 403, String(r.status));
+    r = await req('POST', '/api/clima/actualizar', undefined, undefined, tokenUsuario);
+    check('actualizar con usuario normal 403', r.status === 403, String(r.status));
+
+    r = await req('POST', '/api/clima/simular', { municipio: 'Mapimí', valores: { temperatura: 44 } }, undefined, tokenAdmin);
+    check('simular municipio no monitoreado 400', r.status === 400, String(r.status));
+    r = await req('POST', '/api/clima/simular', { municipio: 'Torreón', valores: { temperatura: 'caliente', x: 1 } }, undefined, tokenAdmin);
+    check('simular con valores inválidos 400', r.status === 400 && r.json?.detalles?.length === 2, JSON.stringify(r.json));
+
+    const filtro = { simulada: true, municipio: 'Torreón', claveRegla: 'calor_extremo', estatus: 'activa' };
+    const previas = await Alerta.countDocuments(filtro);
+    check('sin alerta simulada previa de calor_extremo en Torreón', previas === 0, `quedan ${previas} de corridas anteriores`);
+    if (previas) return;
+
+    r = await req('POST', '/api/clima/simular', sim, undefined, tokenAdmin);
+    check('simular con admin 200', r.status === 200 && r.json?.data?.alertasCreadas === 1, JSON.stringify(r.json));
+    const creadas = await Alerta.find(filtro);
+    idsSimuladas.push(...creadas.map((a) => a._id));
+    const alerta = creadas[0];
+    check('crea alerta calor_extremo simulada y automática', creadas.length === 1 && alerta.origen === 'automatica' &&
+        alerta.aprobacion === 'aprobada' && alerta.fuente === 'open-meteo' && alerta.titulo.startsWith('[SIMULACIÓN] '));
+
+    r = await req('GET', '/api/alertas?simulada=true&tipo=calor_extremo&municipio=Torre%C3%B3n');
+    check('la alerta simulada aparece en la lista pública', r.status === 200 && r.json.data.some((a) => a._id === String(alerta?._id)),
+        JSON.stringify(r.json)?.slice(0, 200));
+    r = await req('GET', '/api/alertas?origen=automatica&simulada=false&q=Torre');
+    check('filtro simulada=false excluye la simulada', r.status === 200 && !r.json.data.some((a) => a._id === String(alerta?._id)));
+
+    r = await req('POST', '/api/clima/simular', { municipio: 'Torreón', valores: { temperatura: 46 } }, undefined, tokenAdmin);
+    const tras = await Alerta.find(filtro);
+    check('simular otra vez NO duplica (misma alerta, severidad actualizada)', r.status === 200 && r.json?.data?.alertasActualizadas === 1 &&
+        tras.length === 1 && String(tras[0]._id) === String(alerta?._id) && tras[0].severidad === 'critica', JSON.stringify(r.json));
+
+    r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: punto en Mapimí', ubicacion: { type: 'Point', coordinates: [-103.85, 25.83] } }, undefined, tokenUsuario);
+    check('POST de usuario con punto en Mapimí y municipio Torreón 400', r.status === 400 &&
+        r.json?.detalles?.some((x) => x.campo === 'ubicacion' && x.mensaje === 'El punto queda fuera del municipio elegido'), JSON.stringify(r.json));
+
+    r = await req('GET', '/api/health');
+    check('health incluye clima', r.json?.clima && 'activo' in r.json.clima && 'ultimaEjecucion' in r.json.clima, JSON.stringify(r.json));
+}
+
 await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
 await Usuario.create({
     nombre: 'Admin Smoke',
@@ -228,6 +294,7 @@ try {
     check('JSON malformado 400', r.status === 400, String(r.status));
 
     await fase2();
+    await fase3A();
 } catch (err) {
     console.error('❌ Error de conexión con la API:', err.message);
     fallos++;

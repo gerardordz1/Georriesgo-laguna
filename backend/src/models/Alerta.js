@@ -41,7 +41,13 @@ const alertaSchema = new mongoose.Schema({
     motivoRechazo: String,
     creadaPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
     revisadaPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
-    fechaRevision: Date
+    fechaRevision: Date,
+    // Campos de alertas automáticas (nunca se aceptan desde la API pública)
+    claveRegla: String,
+    fuente: { type: String, default: 'manual' },
+    valores: mongoose.Schema.Types.Mixed,
+    simulada: { type: Boolean, default: false },
+    limpiasConsecutivas: { type: Number, default: 0 }
 }, { timestamps: true });
 
 alertaSchema.pre('validate', function () {
@@ -53,5 +59,10 @@ alertaSchema.index({ municipio: 1, tipo: 1, estatus: 1 });
 alertaSchema.index({ fechaInicio: -1 });
 alertaSchema.index({ aprobacion: 1, fechaInicio: -1 });
 alertaSchema.index({ creadaPor: 1 });
+// Una sola alerta automática activa por municipio y regla
+alertaSchema.index(
+    { municipio: 1, claveRegla: 1 },
+    { unique: true, partialFilterExpression: { origen: 'automatica', estatus: 'activa' } }
+);
 
 export default mongoose.model('Alerta', alertaSchema);
