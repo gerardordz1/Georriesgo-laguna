@@ -8,6 +8,7 @@ import Cargando from '../components/Cargando.jsx';
 import ErrorApi from '../components/ErrorApi.jsx';
 import CapaBase from '../components/CapaBase.jsx';
 import { ChipAprobacion, ChipSeveridad } from '../components/Chips.jsx';
+import AccionesModeracion from '../components/AccionesModeracion.jsx';
 import { COLOR_SEVERIDAD, RADIO_SEVERIDAD, etiquetaTipo, formatearFecha } from '../utils/etiquetas.js';
 
 const ORIGEN = { automatica: 'Automática (Open-Meteo)', usuario: 'Reporte ciudadano', admin: 'Administrador' };
@@ -97,6 +98,13 @@ export default function Detalle() {
           <CircleMarker center={[lat, lng]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }} />
         </MapContainer>
       </div>
+
+      {esAdmin && a.aprobacion === 'pendiente' && (
+        <div className="tarjeta">
+          <h2>Acciones de moderación</h2>
+          <AccionesModeracion alerta={a} onHecho={recargar} />
+        </div>
+      )}
 
       {esAdmin && (
         <div className="tarjeta">
