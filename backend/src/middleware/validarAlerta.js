@@ -1,5 +1,5 @@
-import { TIPOS, SEVERIDADES, ESTATUS, MUNICIPIOS, CENTROS_MUNICIPIOS, dentroDeBBox } from '../config/catalogos.js';
-import { haversineKm } from '../utils/geo.js';
+import { TIPOS, SEVERIDADES, ESTATUS, MUNICIPIOS, dentroDeBBox } from '../config/catalogos.js';
+import { puntoEnMunicipio } from '../utils/geo.js';
 
 function fechaValida(v) {
     return !Number.isNaN(new Date(v).getTime());
@@ -47,12 +47,9 @@ export function validarAlerta(req, res, next) {
         typeof c[0] !== 'number' || typeof c[1] !== 'number') {
         add('ubicacion', "Debe ser { type: 'Point', coordinates: [lng, lat] }");
     } else if (!dentroDeBBox(c[0], c[1])) {
-        add('ubicacion', 'Las coordenadas están fuera de la Comarca Lagunera (lat 24.6 a 26.4, lng -104.5 a -102.5)');
-    } else if (CENTROS_MUNICIPIOS[b.municipio]) {
-        const centro = CENTROS_MUNICIPIOS[b.municipio];
-        if (haversineKm(c[1], c[0], centro.lat, centro.lng) > centro.radioKm) {
-            add('ubicacion', 'El punto queda fuera del municipio elegido');
-        }
+        add('ubicacion', 'Las coordenadas están fuera de la Comarca Lagunera (lat 24.0 a 26.9, lng -104.7 a -101.8)');
+    } else if (puntoEnMunicipio(b.municipio, c[0], c[1]) === false) {
+        add('ubicacion', 'El punto queda fuera del municipio elegido');
     }
 
     for (const campo of ['fechaInicio', 'fechaFin']) {

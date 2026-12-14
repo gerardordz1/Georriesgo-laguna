@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { evaluarLectura } from '../src/clima/reglas.js';
 import { evaluarSequia, promedioHistorico } from '../src/clima/sequia.js';
-import { haversineKm } from '../src/utils/geo.js';
+import { haversineKm, puntoEnMunicipio } from '../src/utils/geo.js';
 
 let n = 0;
 const ev = (lectura, extra = {}) => evaluarLectura({ lectura, ...extra });
@@ -139,6 +139,14 @@ prueba('promedioHistorico: años completos, ventana de 90 días y cruce de año'
     assert.equal(r.anios, 3);
     assert.equal(r.promedioMm, 90);
     assert.deepEqual(promedioHistorico([], '2024-02-15'), { promedioMm: null, anios: 0 });
+});
+
+prueba('puntoEnMunicipio: polígonos reales, no radio', () => {
+    assert.equal(puntoEnMunicipio('Torreón', -103.4068, 25.5428), true);
+    assert.equal(puntoEnMunicipio('Torreón', -103.007, 24.803), true); // ~90 km del centro, dentro del polígono
+    assert.equal(puntoEnMunicipio('Torreón', -103.85, 25.83), false); // Mapimí
+    assert.equal(puntoEnMunicipio('Mapimí', -103.85, 25.83), true);
+    assert.equal(puntoEnMunicipio('Inexistente', -103.4, 25.5), null);
 });
 
 console.log(`\n${n} pruebas de reglas OK`);

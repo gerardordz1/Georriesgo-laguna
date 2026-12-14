@@ -179,7 +179,7 @@ curl -X DELETE http://127.0.0.1:3000/api/alertas/<id> -H "Authorization: Bearer 
 ### Campos de una alerta
 
 - Aceptados en POST/PUT (lista blanca): `titulo`, `descripcion`, `tipo`, `severidad`, `municipio`, `colonia`, `ubicacion`, `fechaInicio`, `fechaFin`, `estatus`.
-- `ubicacion` es GeoJSON `{ type: 'Point', coordinates: [lng, lat] }` dentro de lat 24.6–26.4, lng -104.5 a -102.5.
+- `ubicacion` es GeoJSON `{ type: 'Point', coordinates: [lng, lat] }` dentro de lat 24.0–26.9, lng -104.7 a -101.8.
 - `estado` se calcula en el servidor a partir del municipio. `origen`, `aprobacion` y `motivoRechazo` no se aceptan por ahora (fase de autenticación).
 - Los catálogos viven en `src/config/catalogos.js`.
 
@@ -189,12 +189,12 @@ Errores de validación: `400 { error, detalles: [{ campo, mensaje }] }`.
 
 Un programador (`node-cron`, `CLIMA_CRON`) consulta [Open-Meteo](https://open-meteo.com/) para Torreón, Gómez Palacio, Lerdo y Matamoros, guarda las lecturas horarias en la colección `lecturas` (upsert por municipio y hora UTC) y crea, actualiza o resuelve alertas automáticas (`origen: 'automatica'`, `fuente: 'open-meteo'`). Hay una sola alerta activa por municipio y regla (índice único parcial). Una alerta se resuelve tras 3 ciclos seguidos sin cumplirse su regla. Al arrancar, si no hay lecturas actualizadas en los últimos 45 minutos, se hace un ciclo a los 10 segundos.
 
-**Fuentes:** forecast (clima horario y diario), air-quality (calidad del aire) y archive (historial, Parte B). Los centros de los municipios en `src/config/catalogos.js` son aproximados y deben verificarse.
+**Fuentes:** forecast (clima horario y diario), air-quality (calidad del aire) y archive (historial, Parte B). Los centros de los municipios en `src/config/catalogos.js` son aproximados y solo sirven para centrar el mapa.
 
 **Límites:**
 - No hay datos de rayos ni de granizo para México. La tormenta se detecta por código WMO 95/97 (96 y 99 casi nunca los reportan los modelos globales) y el granizo es una **estimación** (tormenta + CAPE), no una detección.
 - La calidad del aire tiene resolución global de ~45 km: las ciudades cercanas dan valores casi iguales.
-- Un punto de alerta manual debe quedar dentro del radio del municipio elegido (`radioKm`).
+- Un punto de alerta manual debe quedar dentro del polígono del municipio elegido (`data/geo/municipios.geojson`, INEGI 2025). `centros` y `radioKm` del catálogo son solo de referencia para centrar el mapa.
 - Una alerta simulada ocupa el lugar de la automática real de la misma regla mientras siga activa (el índice único impide tener ambas).
 
 **Umbrales** (editables en `src/config/umbrales.js`):

@@ -272,6 +272,9 @@ async function fase3A() {
     check('POST de usuario con punto en Mapimí y municipio Torreón 400', r.status === 400 &&
         r.json?.detalles?.some((x) => x.campo === 'ubicacion' && x.mensaje === 'El punto queda fuera del municipio elegido'), JSON.stringify(r.json));
 
+    r = await req('POST', '/api/alertas', { ...valida, titulo: 'Smoke test: punto lejano dentro de Torreón', ubicacion: { type: 'Point', coordinates: [-103.007, 24.803] } }, undefined, tokenUsuario);
+    check('POST con punto a ~90 km del centro pero dentro del polígono de Torreón 201', r.status === 201, JSON.stringify(r.json));
+
     r = await req('GET', '/api/health');
     check('health incluye clima', r.json?.clima && 'activo' in r.json.clima && 'ultimaEjecucion' in r.json.clima, JSON.stringify(r.json));
 }
@@ -326,7 +329,7 @@ try {
     r = await req('GET', '/api/alertas/no-es-un-id');
     check('id inválido 404', r.status === 404, String(r.status));
 
-    r = await req('PUT', `/api/alertas/${id}`, { ...valida, severidad: 'alta', municipio: 'Lerdo', estatus: 'resuelta' }, undefined, tokenAdmin);
+    r = await req('PUT', `/api/alertas/${id}`, { ...valida, severidad: 'alta', municipio: 'Lerdo', ubicacion: { type: 'Point', coordinates: [-103.525, 25.539] }, estatus: 'resuelta' }, undefined, tokenAdmin);
     check('PUT', r.status === 200 && r.json.data.severidad === 'alta' && r.json.data.estado === 'Durango', JSON.stringify(r.json));
 
     r = await req('DELETE', `/api/alertas/${id}`, undefined, undefined, tokenAdmin);

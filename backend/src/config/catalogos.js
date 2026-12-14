@@ -18,7 +18,8 @@ export const MUNICIPIOS_POR_ESTADO = {
 export const ESTADOS = Object.keys(MUNICIPIOS_POR_ESTADO);
 export const MUNICIPIOS = Object.values(MUNICIPIOS_POR_ESTADO).flat();
 
-export const BBOX = { latMin: 24.6, latMax: 26.4, lngMin: -104.5, lngMax: -102.5 };
+// Cubre la extensión total de los 11 municipios (data/geo/municipios.geojson)
+export const BBOX = { latMin: 24.0, latMax: 26.9, lngMin: -104.7, lngMax: -101.8 };
 
 export function estadoDeMunicipio(m) {
     return ESTADOS.find((e) => MUNICIPIOS_POR_ESTADO[e].includes(m)) || null;
@@ -30,7 +31,7 @@ export function dentroDeBBox(lng, lat) {
         lng >= BBOX.lngMin && lng <= BBOX.lngMax;
 }
 
-// Centros aproximados de cada municipio (por verificar) y radio máximo permitido para una alerta
+// Centros aproximados de cada municipio (para centrar el mapa) y radio de referencia; la validación del punto usa los polígonos de data/geo
 export const CENTROS_MUNICIPIOS = {
     'Torreón': { lat: 25.5428, lng: -103.4068, radioKm: 30 },
     'Gómez Palacio': { lat: 25.5611, lng: -103.4986, radioKm: 30 },
