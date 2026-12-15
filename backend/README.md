@@ -1,7 +1,7 @@
 # Georriesgo Laguna - Backend
 
 API REST de alertas de clima y desastres naturales de la Comarca Lagunera (Coahuila y Durango).
-Stack: Node.js 22 · Express 5 · MongoDB · Mongoose 9 (ES Modules).
+Stack: Node.js 20+ (probado con 24) · Express 5 · MongoDB · Mongoose 9 · Multer (fotos) (ES Modules).
 
 ## Requisitos
 
@@ -65,11 +65,12 @@ cp .env.example .env
 npm run dev      # desarrollo (recarga automática)
 npm start        # producción
 npm run seed     # inserta alertas de ejemplo (aprobadas, pendientes y rechazada); npm run seed -- --reset borra SOLO alertas antes
-npm run smoke    # prueba de humo contra la API en marcha (crea y elimina un admin temporal @smoke.test); pásale la misma MODERACION_ALERTAS que a la API
+npm run smoke    # prueba de humo (93 comprobaciones, incluye fotos) contra la API en marcha (crea y elimina un admin temporal @smoke.test); pásale la misma MODERACION_ALERTAS que a la API
 npm run test:reglas   # pruebas de las reglas de clima (sin red ni BD)
 npm run clima:actualizar   # un ciclo manual de clima y alertas con Open-Meteo (usa internet)
 npm run clima:historico    # backfill diario ERA5 a historico_diario (usa internet); ver Historial y sequía
 npm run crear-admin   # crea (o promueve) un admin de forma interactiva
+npm run crear-demo    # usuarios de prueba admin@demo.local / usuario@demo.local (solo desarrollo; se niega con NODE_ENV=production)
 ```
 
 ## Roles y moderación
@@ -118,7 +119,7 @@ Pide nombre, email y contraseña (esta última sin mostrarse; mínimo 8 caracter
 | DELETE | /api/alertas/:id/fotos/:archivo | token (creador o admin) | Quita una foto y borra el archivo |
 | GET | /api/uploads/:archivo | público | Sirve la imagen (bajo `/api` para que el proxy de Nginx la cubra) |
 
-Las fotos se guardan en `backend/uploads/` (fuera de Git; respáldala junto con la BD). Al eliminar una alerta se borran sus archivos. Las URLs son nombres aleatorios (UUID) pero públicas: no subas datos sensibles. Crear una alerta sigue siendo JSON; las fotos se suben después con el id devuelto.
+Las fotos se guardan en `backend/uploads/` (fuera de Git; respáldala junto con la BD). Detrás de Nginx hace falta `client_max_body_size 12m;` (3 fotos de 3 MB más el multipart); ver `deploy/nginx-georriesgo.conf`. Al eliminar una alerta se borran sus archivos. Las URLs son nombres aleatorios (UUID) pero públicas: no subas datos sensibles. Crear una alerta sigue siendo JSON; las fotos se suben después con el id devuelto.
 
 Sin token o con token inválido/expirado → 401; rol insuficiente → 403 `{ error: 'No tienes permiso para esta acción' }`.
 
