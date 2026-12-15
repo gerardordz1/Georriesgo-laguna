@@ -2,6 +2,10 @@
 node_modules/
 .github/copilot-instructions.md
 
+# Contexto interno del proyecto
+docs/
+estudio.md
+
 # Environment variables & secrets
 .env
 .env.*
