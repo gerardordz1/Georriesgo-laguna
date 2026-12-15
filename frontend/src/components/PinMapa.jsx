@@ -4,6 +4,7 @@ import L from 'leaflet';
 import CapaBase from './CapaBase.jsx';
 import municipiosGeo from '../data/municipios.js';
 import { CENTRO_INICIAL } from '../utils/mapa.js';
+import { VERDE } from '../theme/colores.js';
 
 const iconoPin = L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [28, 38], iconAnchor: [14, 36] });
 
@@ -30,8 +31,8 @@ export default function PinMapa({ pin, onElegir, centro, zoom, municipio }) {
         data={municipiosGeo}
         interactive={false}
         style={(f) => (f.properties.nombre === municipio
-          ? { color: '#1677ff', weight: 3, fillColor: '#1677ff', fillOpacity: 0.1 }
-          : { color: '#8a94a6', weight: 1, dashArray: '4 4', fill: false })}
+          ? { color: VERDE[800], weight: 3, fillColor: VERDE[800], fillOpacity: 0.12 }
+          : { color: VERDE.linea, weight: 1, dashArray: '4 4', fill: false })}
       />
       <Clics onElegir={onElegir} />
       <Vista centro={centro} zoom={zoom} />

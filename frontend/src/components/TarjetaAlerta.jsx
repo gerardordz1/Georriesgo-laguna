@@ -2,22 +2,23 @@ import { Link } from 'react-router-dom';
 import { ChipAprobacion, ChipSeveridad } from './Chips.jsx';
 import { etiquetaTipo, haceCuanto } from '../utils/etiquetas.js';
 
+// Fila de listado (se coloca dentro de un contenedor .panel-lista)
 export default function TarjetaAlerta({ alerta, mostrarAprobacion = false }) {
   const a = alerta;
   return (
-    <Link to={`/alertas/${a._id}`} className={`tarjeta-alerta sev-${a.severidad}`}>
-      <div className="fila" style={{ justifyContent: 'space-between' }}>
+    <Link to={`/alertas/${a._id}`} className="fila-alerta">
+      <div className="principal">
         <strong>{a.titulo}</strong>
-        {mostrarAprobacion && <ChipAprobacion valor={a.aprobacion} />}
+        <div className="secundario">
+          {[a.colonia, a.municipio, a.estado].filter(Boolean).join(', ')} · {etiquetaTipo(a.tipo)} · {haceCuanto(a.fechaInicio)}
+        </div>
+        {a.aprobacion === 'rechazada' && a.motivoRechazo && <div className="motivo">Motivo: {a.motivoRechazo}</div>}
       </div>
-      <div className="suave">{[a.colonia, a.municipio, a.estado].filter(Boolean).join(', ')}</div>
-      <div className="fila">
-        <ChipSeveridad valor={a.severidad} />
-        <span className="chip">{etiquetaTipo(a.tipo)}</span>
+      <div className="estados">
         {a.simulada && <span className="chip pendiente">Simulada</span>}
-        <span className="suave">{haceCuanto(a.fechaInicio)}</span>
+        {mostrarAprobacion && <ChipAprobacion valor={a.aprobacion} />}
+        <ChipSeveridad valor={a.severidad} />
       </div>
-      {a.aprobacion === 'rechazada' && a.motivoRechazo && <div className="aviso error" style={{ margin: 0 }}>Motivo: {a.motivoRechazo}</div>}
     </Link>
   );
 }

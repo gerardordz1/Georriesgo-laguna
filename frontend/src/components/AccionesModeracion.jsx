@@ -38,14 +38,14 @@ export default function AccionesModeracion({ alerta, onHecho }) {
             <textarea rows={3} value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. No corresponde a un desastre natural" />
           </label>
           <div className="fila">
-            <button className="btn peligro" disabled={enviando} onClick={rechazar}>Confirmar rechazo</button>
-            <button className="btn" disabled={enviando} onClick={() => { setRechazando(false); setError(''); }}>Cancelar</button>
+            <button className="btn compacto peligro" disabled={enviando} onClick={rechazar}>Confirmar rechazo</button>
+            <button className="btn compacto" disabled={enviando} onClick={() => { setRechazando(false); setError(''); }}>Cancelar</button>
           </div>
         </div>
       ) : (
-        <div className="grid dos">
-          <button className="btn peligro" disabled={enviando} onClick={() => setRechazando(true)}>✕ Rechazar</button>
-          <button className="btn primario" disabled={enviando} onClick={() => ejecutar(() => api.aprobarAlerta(alerta._id))}>✓ Aprobar y publicar</button>
+        <div className="fila">
+          <button className="btn compacto peligro" disabled={enviando} onClick={() => setRechazando(true)}>Rechazar</button>
+          <button className="btn compacto primario" disabled={enviando} onClick={() => ejecutar(() => api.aprobarAlerta(alerta._id))}>Aprobar y publicar</button>
         </div>
       )}
     </div>
