@@ -24,11 +24,11 @@ Las variables `VITE_*` se incrustan al compilar: tras cambiarlas hay que repetir
 
 | Ruta | Página | Acceso |
 |---|---|---|
-| `/` | Inicio: clima actual, resumen y últimas alertas | público |
-| `/mapa` | Mapa con filtros, buscador y lista | público |
+| `/` y `/mapa` | Mapa con filtros, buscador, lista e historial de clima | público |
+| `/resumen` | Inicio: clima actual, resumen y últimas alertas | público |
 | `/alertas/:id` | Detalle (fotos, mapa, acciones de admin) | público (las no aprobadas solo su creador o un admin) |
 | `/login` | Entrar y registrarse | público |
-| `/historial` | Gráficas de clima y de alertas por semana (carga diferida) | público |
+| `/historial` | Redirige al mapa (el historial vive dentro del mapa) | público |
 | `/acerca` | Metodología, umbrales, limitaciones y fuentes | público |
 | `/alertas/nueva` | Nuevo reporte con pin y fotos opcionales | sesión iniciada |
 | `/mis-alertas` | Estado de mis reportes y motivo de rechazo | sesión iniciada |

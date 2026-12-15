@@ -97,6 +97,9 @@ React 19 + Vite + React Router 7, CSS propio (SIN Tailwind, decisión del usuari
 - Pendiente del usuario: en `backend/.env` poner `NODE_ENV=production` y un `JWT_SECRET` nuevo (`openssl rand -hex 32`) y `pm2 restart georriesgo-api --update-env`; decidir HTTPS (Let's Encrypt, necesita puerto 443) y fusionar la rama `frontend` a `main` antes de la entrega; revisar `git ls-files` sin .env ni node_modules y poner tag.
 - Guion de demo (5 min): mapa público y clima actual, registro/login como usuario, crear alerta con pin (y foto), entrar como admin (editar/resolver/eliminar; moderar si se activa la moderación), simular una alerta automática (`POST /api/clima/simular`), ver historial y gráficas.
 
+- Rediseño: la rama `frontend-v2` (Fernanda Nuncio, usuario git `fernuncio`) se fusionó en `frontend`: el mapa es `/`, el resumen pasó a `/resumen` y `/historial` redirige al mapa. Equipo: Gerardo Arreola (backend) y Fernanda Nuncio (frontend). Commits: el usuario pidió como co-autor solo a fernuncio (`Co-authored-by: fernuncio <196744015+fernuncio@users.noreply.github.com>`), nunca a Copilot.
+- Reinicio probado: SELinux bloqueaba a systemd (ejecutar pm2 y leer pm2.pid en /home). Arreglado con `semanage fcontext` bin_t en la ruta de nvm/pm2, drop-in `PIDFile=` en pm2-rocky y `enable named`. Ver README raíz, paso 5 del despliegue. `npm run crear-demo` crea admin@demo.local / usuario@demo.local (contraseñas públicas en el README). `setup-windows.ps1` (en la raíz) instala todo en Windows. Pendiente: merge a `main` y tag.
+
 ## 9. PROMPT PARA LA PARTE B DEL BACKEND (fase 3B)
 Usar en un chat nuevo en modo Agent con Sonnet. Los comandos de verificación siguen las reglas de la sección 3.
 

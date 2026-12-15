@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "seed": "node scripts/seed.js",
     "crear-admin": "node scripts/crear-admin.js",
+    "crear-demo": "node scripts/crear-demo.js",
     "smoke": "node scripts/smoke-test.mjs",
     "test:reglas": "node scripts/test-reglas.mjs",
     "clima:actualizar": "node scripts/clima-actualizar.js",

@@ -6,7 +6,8 @@
     Instala (si faltan) Git, Node.js LTS y MongoDB Server mediante winget,
     clona el repositorio si no estas dentro de el, instala dependencias de
     backend y frontend, genera los archivos .env con JWT_SECRET aleatorio
-    y verifica el servicio de MongoDB.
+    verifica el servicio de MongoDB y, opcionalmente, crea usuarios de prueba
+    y alertas de ejemplo.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
 #>
@@ -148,19 +149,26 @@ if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Fallo npm install en frontend." 
 Pop-Location
 Write-Ok "Dependencias del frontend instaladas."
 
-# Opcional: crear admin y datos de prueba
+# Usuarios de demostracion y alertas de ejemplo (contraseñas publicas, solo para desarrollo)
 Write-Host ""
-$crearAdmin = Read-Host "¿Quieres crear el usuario administrador ahora? (s/N)"
-if ($crearAdmin -match "^[sS]$") {
+$demo = Read-Host "¿Crear usuarios de prueba (admin@demo.local / Admin2026 y usuario@demo.local / Usuario2026)? (S/n)"
+if ($demo -notmatch "^[nN]$") {
     Push-Location ".\backend"
-    npm run crear-admin
+    npm run crear-demo
     Pop-Location
 }
 
-$sembrar = Read-Host "¿Quieres cargar alertas de ejemplo (npm run seed)? (s/N)"
-if ($sembrar -match "^[sS]$") {
+$sembrar = Read-Host "¿Cargar alertas de ejemplo de la Laguna (npm run seed)? (S/n)"
+if ($sembrar -notmatch "^[nN]$") {
     Push-Location ".\backend"
     npm run seed
+    Pop-Location
+}
+
+$crearAdmin = Read-Host "¿Crear ademas un administrador propio con tu correo (npm run crear-admin)? (s/N)"
+if ($crearAdmin -match "^[sS]$") {
+    Push-Location ".\backend"
+    npm run crear-admin
     Pop-Location
 }
 

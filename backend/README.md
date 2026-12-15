@@ -70,6 +70,7 @@ npm run test:reglas   # pruebas de las reglas de clima (sin red ni BD)
 npm run clima:actualizar   # un ciclo manual de clima y alertas con Open-Meteo (usa internet)
 npm run clima:historico    # backfill diario ERA5 a historico_diario (usa internet); ver Historial y sequía
 npm run crear-admin   # crea (o promueve) un admin de forma interactiva
+npm run crear-demo    # usuarios de prueba admin@demo.local / usuario@demo.local (solo desarrollo; se niega con NODE_ENV=production)
 ```
 
 ## Roles y moderación
