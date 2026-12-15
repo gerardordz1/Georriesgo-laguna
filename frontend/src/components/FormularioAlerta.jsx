@@ -139,109 +139,124 @@ export default function FormularioAlerta({ catalogos, alerta }) {
     }
   };
 
+  const hayFotos = fotosActuales.length > 0 || previas.length > 0;
+
   return (
-    <form onSubmit={enviar} noValidate className="tarjeta form-alerta">
-      <div className="fila" style={{ justifyContent: 'space-between' }}>
-        <button type="button" className="btn" onClick={() => navegar(-1)}>‹ Atrás</button>
-        <button type="button" className="btn" onClick={() => navegar('/mapa')}>Cancelar</button>
-      </div>
-      <h1 style={{ marginTop: '1rem' }}>{edicion ? 'Editar alerta' : 'Nuevo reporte'}</h1>
-
-      <PinMapa pin={pin} onElegir={elegirPunto} centro={centro} municipio={form.municipio} />
-      <div className="fila" style={{ margin: '0.5rem 0' }}>
-        <button type="button" className="btn" onClick={miUbicacion}>◎ Usar mi ubicación</button>
-      </div>
-      <p className={pinValido ? 'suave' : 'aviso'} role={pinValido ? undefined : 'alert'}>
-        {pinValido ? `Municipio detectado: ${form.municipio}, ${estado} (cambia la ubicación tocando el mapa)` : aviso}
-      </p>
-      {errores.ubicacion && <div className="error-campo">{errores.ubicacion}</div>}
-
-      <div className="grid dos">
-        <label className="campo">Municipio
-          <select value={form.municipio} onChange={cambiarMunicipio} aria-invalid={Boolean(errores.municipio)}>
-            <option value="">Elige un municipio</option>
-            {Object.entries(catalogos.municipios).map(([est, lista]) => (
-              <optgroup key={est} label={est}>{lista.map((m) => <option key={m}>{m}</option>)}</optgroup>
-            ))}
-          </select>
-          {errores.municipio && <div className="error-campo">{errores.municipio}</div>}
-        </label>
-        <label className="campo">Estado
-          <input value={estado} readOnly disabled placeholder="Se detecta con el municipio" />
-        </label>
-      </div>
-      <label className="campo">Tipo de desastre
-        <select value={form.tipo} onChange={poner('tipo')} aria-invalid={Boolean(errores.tipo)}>
-          <option value="">Elige el tipo</option>
-          {catalogos.tipos.map((t) => <option key={t} value={t}>{etiquetaTipo(t)}</option>)}
-        </select>
-        {errores.tipo && <div className="error-campo">{errores.tipo}</div>}
-      </label>
-
-      <label className="campo">Título
-        <input value={form.titulo} onChange={poner('titulo')} maxLength={120} placeholder="Ej. Calles inundadas en la colonia Centro" aria-invalid={Boolean(errores.titulo)} />
-        {errores.titulo && <div className="error-campo">{errores.titulo}</div>}
-      </label>
-
-      <label className="campo">Colonia o referencia (opcional)
-        <input value={form.colonia} onChange={poner('colonia')} maxLength={100} />
-      </label>
-
-      <label className="campo">Descripción (opcional)
-        <textarea rows={4} value={form.descripcion} onChange={poner('descripcion')} maxLength={1000}
-          placeholder="Describe la situación: nivel del agua, cables caídos, riesgo para personas…" />
-        {errores.descripcion && <div className="error-campo">{errores.descripcion}</div>}
-      </label>
-
-      <div className="campo">
-        <div style={{ marginBottom: '0.3rem' }}>Nivel de gravedad</div>
-        <div className="segmentos" role="radiogroup" aria-label="Nivel de gravedad">
-          {Object.entries(SEVERIDADES).map(([k, v]) => (
-            <button type="button" key={k} role="radio" aria-checked={form.severidad === k}
-              className={form.severidad === k ? 'activo' : ''} onClick={() => setForm((f) => ({ ...f, severidad: k }))}>
-              {k === 'critica' ? 'Grave' : v}
-            </button>
-          ))}
+    <form onSubmit={enviar} noValidate className="pagina-form form-alerta">
+      <div className="pagina-form-cab">
+        <h1>{edicion ? 'Editar alerta' : 'Nuevo reporte'}</h1>
+        <div className="fila">
+          <button type="button" className="btn" onClick={() => navegar(-1)}>Atrás</button>
+          <button type="button" className="btn" onClick={() => navegar('/mapa')}>Cancelar</button>
         </div>
       </div>
 
-      {edicion && (
-        <label className="campo">Estatus
-          <select value={form.estatus} onChange={poner('estatus')}>
-            <option value="activa">Activa</option>
-            <option value="resuelta">Resuelta</option>
-          </select>
-        </label>
-      )}
+      <div className="form-cols">
+        <div className="form-col form-izq">
+          <div className="grid dos">
+            <label className="campo">Municipio
+              <select value={form.municipio} onChange={cambiarMunicipio} aria-invalid={Boolean(errores.municipio)}>
+                <option value="">Elige un municipio</option>
+                {Object.entries(catalogos.municipios).map(([est, lista]) => (
+                  <optgroup key={est} label={est}>{lista.map((m) => <option key={m}>{m}</option>)}</optgroup>
+                ))}
+              </select>
+              {errores.municipio && <div className="error-campo">{errores.municipio}</div>}
+            </label>
+            <label className="campo">Estado
+              <input value={estado} readOnly disabled placeholder="Se detecta con el municipio" />
+            </label>
+          </div>
+          <label className="campo">Tipo de desastre
+            <select value={form.tipo} onChange={poner('tipo')} aria-invalid={Boolean(errores.tipo)}>
+              <option value="">Elige el tipo</option>
+              {catalogos.tipos.map((t) => <option key={t} value={t}>{etiquetaTipo(t)}</option>)}
+            </select>
+            {errores.tipo && <div className="error-campo">{errores.tipo}</div>}
+          </label>
 
-      <div className="campo">
-        <div className="fila" style={{ justifyContent: 'space-between', marginBottom: '0.3rem' }}>
-          <span>Evidencia (opcional, hasta {MAX_FOTOS} fotos de 3 MB)</span>
-          {fotosActuales.length + nuevas.length < MAX_FOTOS && (
-            <label className="btn primario" style={{ cursor: 'pointer' }}>
-              Subir imagen
-              <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={elegirArchivos} className="sr-only" />
+          <label className="campo">Título
+            <input value={form.titulo} onChange={poner('titulo')} maxLength={120} placeholder="Ej. Calles inundadas en la colonia Centro" aria-invalid={Boolean(errores.titulo)} />
+            {errores.titulo && <div className="error-campo">{errores.titulo}</div>}
+          </label>
+
+          <label className="campo">Colonia o referencia (opcional)
+            <input value={form.colonia} onChange={poner('colonia')} maxLength={100} />
+          </label>
+
+          <label className="campo">Descripción (opcional)
+            <textarea rows={4} value={form.descripcion} onChange={poner('descripcion')} maxLength={1000}
+              placeholder="Describe la situación: nivel del agua, cables caídos, riesgo para personas…" />
+            {errores.descripcion && <div className="error-campo">{errores.descripcion}</div>}
+          </label>
+
+          <div className="campo">
+            <div style={{ marginBottom: '0.3rem' }}>Nivel de gravedad</div>
+            <div className="segmentos" role="radiogroup" aria-label="Nivel de gravedad">
+              {Object.entries(SEVERIDADES).map(([k, v]) => (
+                <button type="button" key={k} role="radio" aria-checked={form.severidad === k}
+                  className={`sev-${k}${form.severidad === k ? ' activo' : ''}`} onClick={() => setForm((f) => ({ ...f, severidad: k }))}>
+                  {k === 'critica' ? 'Grave' : v}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {edicion && (
+            <label className="campo">Estatus
+              <select value={form.estatus} onChange={poner('estatus')}>
+                <option value="activa">Activa</option>
+                <option value="resuelta">Resuelta</option>
+              </select>
             </label>
           )}
+
+          <div className="campo">
+            <div className="fila" style={{ justifyContent: 'space-between', marginBottom: '0.3rem' }}>
+              <span>Evidencia (opcional, hasta {MAX_FOTOS} fotos de 3 MB)</span>
+              {fotosActuales.length + nuevas.length < MAX_FOTOS && (
+                <label className="btn" style={{ cursor: 'pointer' }}>
+                  Subir imagen
+                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={elegirArchivos} className="sr-only" />
+                </label>
+              )}
+            </div>
+          </div>
+
+          {error && <div className="aviso error" role="alert">{error}</div>}
+
+          <button className="btn primario bloque" disabled={enviando || !pinValido}>
+            {enviando ? 'Enviando…' : edicion ? 'Guardar cambios' : 'Enviar reporte'}
+          </button>
+          {!edicion && <p className="suave" style={{ textAlign: 'center', fontSize: '0.85rem', marginTop: '0.5rem' }}>Los reportes pueden pasar por moderación antes de publicarse.</p>}
         </div>
-        <div className="miniaturas">
-          {fotosActuales.map((f) => (
-            <figure key={f}><img src={urlFoto(f)} alt="Foto de la alerta" />
-              <button type="button" className="quitar" onClick={() => quitarActual(f)} aria-label="Quitar foto">✕</button></figure>
-          ))}
-          {previas.map((src, i) => (
-            <figure key={src}><img src={src} alt="Vista previa" />
-              <button type="button" className="quitar" onClick={() => setNuevas((n) => n.filter((_, j) => j !== i))} aria-label="Quitar foto">✕</button></figure>
-          ))}
+
+        <div className="form-col form-der">
+          <h2>Ubicación en el mapa</h2>
+          <PinMapa pin={pin} onElegir={elegirPunto} centro={centro} municipio={form.municipio} />
+          <div className="fila" style={{ margin: '0.75rem 0 0.5rem' }}>
+            <button type="button" className="btn" onClick={miUbicacion}>Usar mi ubicación</button>
+          </div>
+          <p className={pinValido ? 'suave form-ayuda' : 'aviso form-ayuda'} role={pinValido ? undefined : 'alert'}>
+            {pinValido ? `Municipio detectado: ${form.municipio}, ${estado} (cambia la ubicación tocando el mapa)` : aviso}
+          </p>
+          {errores.ubicacion && <div className="error-campo">{errores.ubicacion}</div>}
+
+          <h2 style={{ marginTop: 20 }}>Fotos adjuntas</h2>
+          {hayFotos ? (
+            <div className="miniaturas">
+              {fotosActuales.map((f) => (
+                <figure key={f}><img src={urlFoto(f)} alt="Foto de la alerta" />
+                  <button type="button" className="quitar" onClick={() => quitarActual(f)} aria-label="Quitar foto">✕</button></figure>
+              ))}
+              {previas.map((src, i) => (
+                <figure key={src}><img src={src} alt="Vista previa" />
+                  <button type="button" className="quitar" onClick={() => setNuevas((n) => n.filter((_, j) => j !== i))} aria-label="Quitar foto">✕</button></figure>
+              ))}
+            </div>
+          ) : <p className="suave form-ayuda">Aún no has adjuntado fotos.</p>}
         </div>
       </div>
-
-      {error && <div className="aviso error" role="alert">{error}</div>}
-
-      <button className="btn primario bloque" disabled={enviando || !pinValido}>
-        {enviando ? 'Enviando…' : edicion ? 'Guardar cambios' : '➤ Enviar reporte'}
-      </button>
-      {!edicion && <p className="suave" style={{ textAlign: 'center', fontSize: '0.85rem', marginTop: '0.5rem' }}>Los reportes pueden pasar por moderación antes de publicarse.</p>}
     </form>
   );
 }

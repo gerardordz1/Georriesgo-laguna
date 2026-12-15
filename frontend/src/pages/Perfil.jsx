@@ -16,7 +16,7 @@ export default function Perfil() {
       <div className="tarjeta">
         <h2>{usuario.nombre}</h2>
         <p className="suave">{usuario.email}</p>
-        <span className={`chip ${esAdmin ? 'alta' : ''}`}>{esAdmin ? 'Administrador' : 'Usuario'}</span>
+        <span className={`chip ${esAdmin ? 'admin' : ''}`}>{esAdmin ? 'Administrador' : 'Usuario'}</span>
       </div>
       <div className="grid dos">
         <Link className="btn primario" to="/alertas/nueva">Crear alerta</Link>

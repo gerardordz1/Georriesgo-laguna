@@ -9,7 +9,8 @@ import ErrorApi from '../components/ErrorApi.jsx';
 import CapaBase from '../components/CapaBase.jsx';
 import { ChipAprobacion, ChipSeveridad } from '../components/Chips.jsx';
 import AccionesModeracion from '../components/AccionesModeracion.jsx';
-import { COLOR_SEVERIDAD, RADIO_SEVERIDAD, etiquetaTipo, formatearFecha } from '../utils/etiquetas.js';
+import { RADIO_SEVERIDAD, etiquetaTipo, formatearFecha } from '../utils/etiquetas.js';
+import { BORDE_SEV, COLOR_SEV } from '../theme/colores.js';
 
 const ORIGEN = { automatica: 'Automática (Open-Meteo)', usuario: 'Reporte ciudadano', admin: 'Administrador' };
 
@@ -33,7 +34,7 @@ export default function Detalle() {
 
   const a = data.data;
   const [lng, lat] = a.ubicacion.coordinates;
-  const color = COLOR_SEVERIDAD[a.severidad];
+  const color = COLOR_SEV[a.severidad];
 
   const ejecutar = async (fn) => {
     setAccionando(true);
@@ -46,7 +47,7 @@ export default function Detalle() {
   return (
     <article>
       <div className="fila" style={{ marginBottom: '0.75rem' }}>
-        <button className="btn" onClick={() => navegar(-1)}>‹ Atrás</button>
+        <button className="btn" onClick={() => navegar(-1)}>Atrás</button>
       </div>
 
       {state?.aviso && <div className="aviso ok" role="status">{state.aviso}</div>}
@@ -55,7 +56,7 @@ export default function Detalle() {
         <div className="fila" style={{ marginBottom: '0.5rem' }}>
           <ChipSeveridad valor={a.severidad} />
           <span className="chip">{etiquetaTipo(a.tipo)}</span>
-          <span className={`chip ${a.estatus === 'activa' ? 'media' : 'baja'}`}>{a.estatus === 'activa' ? 'Activa' : 'Resuelta'}</span>
+          <span className={`chip ${a.estatus === 'activa' ? 'activa' : 'resuelta'}`}>{a.estatus === 'activa' ? 'Activa' : 'Resuelta'}</span>
           {a.aprobacion !== 'aprobada' && <ChipAprobacion valor={a.aprobacion} />}
           {a.simulada && <span className="chip pendiente">Simulación</span>}
         </div>
@@ -95,7 +96,7 @@ export default function Detalle() {
         <MapContainer center={[lat, lng]} zoom={13} className="mapa-form" scrollWheelZoom={false}>
           <CapaBase />
           <Circle center={[lat, lng]} radius={RADIO_SEVERIDAD[a.severidad]} pathOptions={{ color, weight: 1, fillColor: color, fillOpacity: 0.18 }} />
-          <CircleMarker center={[lat, lng]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }} />
+          <CircleMarker center={[lat, lng]} radius={9} pathOptions={{ color: BORDE_SEV[a.severidad], weight: 2, fillColor: color, fillOpacity: 1 }} />
         </MapContainer>
       </div>
 
